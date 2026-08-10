@@ -1,6 +1,6 @@
 {
-  "name": "instagram-threads-saver",
-  "version": "2.0.0",
+  "name": "obsidian-threads-saver",
+  "version": "1.3.0",
   "description": "Save Instagram and Threads posts, media, Reels, and searchable transcripts as Markdown notes in Obsidian.",
   "main": "main.js",
   "scripts": {

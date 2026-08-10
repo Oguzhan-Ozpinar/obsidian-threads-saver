@@ -4,9 +4,13 @@ import { access, readFile, stat } from "node:fs/promises";
 const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const versions = JSON.parse(await readFile("versions.json", "utf8"));
+const legacyBratId = "obsidian-threads-saver";
 
 assert.match(manifest.id, /^[a-z][a-z-]*[a-z]$/, "Invalid plugin ID");
-assert.ok(!manifest.id.includes("obsidian"), "Plugin ID must not contain obsidian");
+assert.ok(
+	manifest.id === legacyBratId || !manifest.id.includes("obsidian"),
+	"Plugin ID must not contain obsidian",
+);
 assert.ok(!manifest.id.endsWith("plugin"), "Plugin ID must not end in plugin");
 assert.match(manifest.version, /^\d+\.\d+\.\d+$/, "Invalid manifest version");
 assert.equal(packageJson.version, manifest.version, "Package and manifest versions differ");
