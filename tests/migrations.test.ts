@@ -44,4 +44,15 @@ assert.equal(
 	"attachments/social-saver",
 );
 
+const transcriptionTemplateMigration = migrateStoredSettings({
+	transcribeVideos: true,
+	noteBodyTemplate: "{{content}}\n\n{{media}}\n",
+});
+
+assert.equal(transcriptionTemplateMigration.migrated, true);
+assert.equal(
+	transcriptionTemplateMigration.settings.noteBodyTemplate,
+	"{{content}}\n\n{{media}}\n\n{{transcript}}\n",
+);
+
 console.log("Legacy settings migration tests passed.");

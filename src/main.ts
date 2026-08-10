@@ -12,7 +12,7 @@ import {
 	extractSocialUrlMatches,
 	parseSupportedSocialUrl,
 } from "./security";
-import { ThreadsSaverSettingTab } from "./settings";
+import { InstagramThreadsSaverSettingTab } from "./settings";
 import type { TranscriptionConfig } from "./transcription";
 import {
 	DEFAULT_SETTINGS,
@@ -59,40 +59,44 @@ export default class SocialSaverPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 
-		this.addRibbonIcon("archive", "Save social post from clipboard", () => {
-			void this.handleSaveFromClipboard();
-		});
+		this.addRibbonIcon(
+			"archive",
+			"Save Instagram or Threads post from clipboard",
+			() => {
+				void this.handleSaveFromClipboard();
+			},
+		);
 
 		this.addCommand({
 			id: "social-save-from-clipboard",
-			name: "Save Threads or Instagram post from clipboard",
+			name: "Save Instagram or Threads post from clipboard",
 			callback: () => this.handleSaveFromClipboard(),
 		});
 		this.addCommand({
 			id: "social-insert-at-cursor",
-			name: "Insert Threads or Instagram post at cursor",
+			name: "Insert Instagram or Threads post at cursor",
 			editorCallback: (editor: Editor) => this.handleInsertAtCursor(editor),
 		});
 		this.addCommand({
 			id: "social-convert-links-in-active-note",
-			name: "Process all Threads and Instagram links in active note",
+			name: "Process all Instagram and Threads links in active note",
 			callback: () => this.handleConvertActiveNoteLinks(),
 		});
 
 		// Keep the original command IDs so existing hotkeys continue to work.
 		this.addCommand({
 			id: "threads-save-from-clipboard",
-			name: "Save social post from clipboard (legacy command)",
+			name: "Save social post from clipboard (legacy)",
 			callback: () => this.handleSaveFromClipboard(),
 		});
 		this.addCommand({
 			id: "threads-insert-at-cursor",
-			name: "Insert social post at cursor (legacy command)",
+			name: "Insert social post at cursor (legacy)",
 			editorCallback: (editor: Editor) => this.handleInsertAtCursor(editor),
 		});
 		this.addCommand({
 			id: "threads-convert-links-in-active-note",
-			name: "Process social links in active note (legacy command)",
+			name: "Process social links in active note (legacy)",
 			callback: () => this.handleConvertActiveNoteLinks(),
 		});
 
@@ -139,7 +143,7 @@ export default class SocialSaverPlugin extends Plugin {
 			void this.checkClipboardOnFocus();
 		};
 		window.addEventListener("focus", this.focusListener);
-		this.addSettingTab(new ThreadsSaverSettingTab(this.app, this));
+		this.addSettingTab(new InstagramThreadsSaverSettingTab(this.app, this));
 	}
 
 	onunload(): void {
@@ -231,7 +235,7 @@ export default class SocialSaverPlugin extends Plugin {
 			const url = extractAllSocialUrls(text)[0];
 			if (!url) {
 				new Notice(
-					"Clipboard does not contain a supported Threads or Instagram URL.",
+					"Clipboard does not contain a supported Instagram or Threads URL.",
 				);
 				return;
 			}
@@ -252,7 +256,7 @@ export default class SocialSaverPlugin extends Plugin {
 		const matches = extractSocialUrlMatches(initialContent);
 		const urls = [...new Set(matches.map((match) => match.canonicalUrl))];
 		if (urls.length === 0) {
-			new Notice("No supported Threads or Instagram URLs found.");
+			new Notice("No supported Instagram or Threads URLs found.");
 			return;
 		}
 
@@ -319,7 +323,7 @@ export default class SocialSaverPlugin extends Plugin {
 			const url = extractAllSocialUrls(text)[0];
 			if (!url) {
 				new Notice(
-					"Clipboard does not contain a supported Threads or Instagram URL.",
+					"Clipboard does not contain a supported Instagram or Threads URL.",
 				);
 				return;
 			}
@@ -425,7 +429,7 @@ export default class SocialSaverPlugin extends Plugin {
 			}
 			return result;
 		} catch (error) {
-			console.error("Social Saver could not process the URL:", error);
+			console.error("Instagram and Threads Saver could not process the URL:", error);
 			if (showNotices) {
 				new Notice(`Could not save post: ${errorMessage(error)}`, 8000);
 			}
@@ -438,7 +442,7 @@ export default class SocialSaverPlugin extends Plugin {
 		if (!parsed) return;
 		const platform = parsed.platform === "threads" ? "Threads" : "Instagram";
 		const notice = new Notice("", 8000);
-		const container = notice.noticeEl.createDiv({
+		const container = notice.messageEl.createDiv({
 			cls: "threads-notice-container",
 		});
 		container

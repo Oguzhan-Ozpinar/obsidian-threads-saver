@@ -1,154 +1,143 @@
-# Threads & Instagram Saver for Obsidian
+# Instagram and Threads Saver for Obsidian
 
-Archive supported Threads and Instagram posts as Markdown in your own Obsidian vault. The plugin detects the platform automatically, keeps the original source, can download media locally, and supports either OpenAI or a self-hosted Whisper transcription endpoint.
+Save supported Instagram and Threads posts as searchable Markdown in your own Obsidian vault. The plugin detects the platform, keeps the original source, can download media locally, and can transcribe spoken video content through OpenAI or an OpenAI-compatible self-hosted Whisper server.
 
-> This is an independent, unofficial community plugin. It is not affiliated with or endorsed by Meta, Instagram, Threads, or Obsidian.
+> This is an independent, unofficial community plugin. It is not affiliated with or endorsed by Meta, Instagram, Threads, OpenAI, or Obsidian.
 
 ## Features
 
-- Threads posts, `/t/` links, `/share/` links, and same-author thread unrolling
-- Instagram posts, carousels, Reels, legacy video links, and `/share/p/` links
-- One note per post or one managed archive file, configured separately per platform
+- Instagram posts, carousels, Reels, legacy video links, and share links
+- Threads posts, share links, and same-author chain unrolling
+- Separate per-post folders or managed archive files for each platform
 - Local JPG, PNG, WebP, GIF, and MP4 downloads
-- Optional video speech transcription into searchable Markdown
+- Optional video transcription into searchable Markdown
 - Clipboard command, optional focus detection, editor context menu, bulk inbox processing, and Obsidian deep links
-- Custom Markdown/frontmatter templates and optional escaped visual cards
-- Safe updates: the plugin only updates content carrying its platform/post identity markers
+- Custom Markdown/frontmatter templates and escaped visual post cards
+- Identity-aware updates that avoid overwriting unrelated notes
 
-## Supported URL forms
+## Supported links
 
 ```text
-https://www.threads.com/@username/post/POST_ID
-https://threads.net/t/POST_ID
-https://threads.com/share/POST_ID
-
 https://www.instagram.com/p/SHORTCODE
 https://instagram.com/reel/SHORTCODE
 https://instagram.com/reels/SHORTCODE
 https://instagram.com/tv/SHORTCODE
 https://instagram.com/share/p/SHORTCODE
 https://instagr.am/p/SHORTCODE
+
+https://www.threads.com/@username/post/POST_ID
+https://threads.net/t/POST_ID
+https://threads.com/share/POST_ID
 ```
 
-Only HTTPS URLs on exact supported hosts are accepted. Tracking parameters and fragments are removed before fetching.
+Only HTTPS URLs on supported exact hosts are accepted. Tracking parameters and fragments are removed before fetching.
 
 ## Usage
 
 ### Clipboard
 
-1. Copy a supported Threads or Instagram link.
-2. In Obsidian, run **Save Threads or Instagram post from clipboard**.
-3. The post is saved to its configured destination.
+1. Copy a supported Instagram or Threads link.
+2. Run **Save Instagram or Threads post from clipboard** in Obsidian.
+3. The post is saved to the configured destination.
 
-Clipboard focus detection is off by default. If enabled, the plugin reads the clipboard only when Obsidian regains focus and shows an action notice for a supported link.
+Clipboard focus detection is disabled by default. When enabled, the plugin checks the clipboard only after Obsidian regains focus and offers an action for supported links.
 
-### Active-note inbox
+### Active-note inbox and editor
 
-Collect links in a note and run **Process all Threads and Instagram links in active note**. Successful URLs become internal links to the saved note or managed archive section. Failed URLs stay unchanged for retrying.
-
-### Editor
-
-- Run **Insert Threads or Instagram post at cursor** for a compact quoted block.
+- Run **Process all Instagram and Threads links in active note** to turn successful URLs into links to saved notes or archive sections. Failed URLs remain unchanged for retrying.
+- Run **Insert Instagram or Threads post at cursor** for a compact quoted block.
 - Right-click a supported URL and choose **Convert social post link**.
 
-### iOS/iPadOS deep link
+### iOS and iPadOS
 
-Use an encoded URL with the new protocol:
+Use an encoded URL with this protocol:
 
 ```text
 obsidian://social-saver?url=ENCODED_SOCIAL_URL
 ```
 
-The legacy `obsidian://threads-saver` protocol remains supported. See the [iOS Shortcut guide](docs/IOS_SHORTCUT.md).
+The legacy `obsidian://threads-saver` protocol remains supported. See the [iOS Shortcut guide](docs/IOS_SHORTCUT.md). On Android, copy the link and use the clipboard command or optional focus detection.
 
-Android community plugins cannot bypass Obsidian's native share dialog. The clipboard command/detection flow is the recommended Android workflow.
+## Transcription
 
-## Settings
+1. Open **Settings → Instagram and Threads Saver → Transcription**.
+2. Enable **Transcribe videos**. The plugin automatically adds `{{transcript}}` to custom note templates when needed.
+3. Select **OpenAI API** or **Self-hosted Whisper** and enter its credential.
+4. Save a Reel or another supported video post.
+
+The note receives a searchable `### Transcript` section. Transcription is optional and disabled by default. OpenAI may incur API usage charges; self-hosted transcription uses your own server resources. Self-hosted servers must expose an OpenAI-compatible `/v1/audio/transcriptions` endpoint. See the [Coolify deployment guide](infra/whisper-service/README.md).
+
+## Main settings
 
 | Setting | Behavior | Default |
 | --- | --- | --- |
-| Threads destination | Per-post folder or managed archive file | `Threads/` |
 | Instagram destination | Per-post folder or managed archive file | `Instagram/` |
+| Threads destination | Per-post folder or managed archive file | `Threads/` |
 | Include media | Add supported media to the note | On |
 | Download media locally | Copy media into the vault | On |
-| Download videos | Include MP4/Reel downloads | On |
+| Download videos | Include MP4 and Reel downloads | On |
+| Transcribe videos | Add spoken video content to the note | Off |
 | Transcription provider | OpenAI API or self-hosted Whisper | OpenAI |
-| Transcribe videos | Send video audio to the selected provider and add a `Transcript` section | Off |
 | Attachments folder | Parent folder for platform media | `attachments/social-saver/` |
 | Unroll Threads chains | Include sequential same-author replies | On |
 | Visual post card | Add an escaped HTML card | Off |
-| Clipboard detection | Check clipboard when Obsidian regains focus | Off |
+| Clipboard detection | Check the clipboard when Obsidian regains focus | Off |
 | Meta session ID | Optional authenticated page access | Empty |
 
-Short/share links that may redirect are deliberately fetched without the explicit session cookie. If one fails behind a login page, use the direct post URL.
+The note body template has a **Reset to default** action. Provider credentials and the Meta session ID can be shown temporarily with the eye button.
 
-## Security and privacy
+## Privacy and network access
 
-- The optional `sessionid` is stored through Obsidian Secret Storage (Obsidian 1.11.4+), not in this plugin's `data.json`. Treat it like a password.
-- The optional OpenAI API key and self-hosted bearer token are stored through Obsidian Secret Storage, not in `data.json`.
-- When video transcription is enabled, video bytes are sent directly from Obsidian to the selected transcription endpoint; the transcript is then stored in the note and credentials are never written to the vault.
-- The plugin sends page requests only to validated Threads/Instagram hosts. Media requests are limited to validated Meta CDN hosts.
-- It has no telemetry, analytics, developer server, or remote database.
-- It never automatically deletes vault files.
-- User-controlled post content is escaped separately for HTML, Markdown, YAML, filenames, and tags.
-- Local downloads accept only known media MIME types and use limits of 10 items, 20 MiB per item, 100 MiB total, and 3 concurrent requests.
-- If a preferred filename already belongs to a user note, the plugin creates an identity-suffixed file instead of overwriting it.
-- When local download is disabled or rejected, a remote media link may remain in the note. Opening it can contact Meta's CDN.
+- Optional Meta session IDs, OpenAI API keys, and self-hosted bearer tokens are stored in Obsidian Secret Storage, not in `data.json` or vault notes.
+- Page requests go only to validated Instagram and Threads hosts. Media requests are limited to validated Meta CDN hosts.
+- When transcription is enabled, video bytes are sent to the selected OpenAI or self-hosted endpoint and the resulting text is stored in the note.
+- The plugin has no telemetry, analytics, developer server, or remote database and never automatically deletes vault files.
+- Opening a retained remote media link can contact Meta's CDN.
 
-Network traffic still goes to Meta services, and those services receive the device IP and normal request metadata. A session cookie, when configured, is transmitted to the validated direct post host to retrieve content.
-
-See [SECURITY.md](SECURITY.md) for reporting and threat-model details.
+Meta services receive the device IP and normal request metadata. A configured session ID is sent only to validated direct post hosts. See [SECURITY.md](SECURITY.md) for reporting and threat-model details.
 
 ## Legal and platform limitations
 
-This tool is intended for personal note-taking and research. You are responsible for:
+This plugin is intended for personal note-taking and research. You are responsible for complying with the [Instagram Terms of Use](https://www.facebook.com/help/instagram/581066165581870), [Meta Automated Data Collection Terms](https://www.facebook.com/legal/automated_data_collection_terms), copyright, privacy, and other applicable laws.
 
-- complying with the [Instagram Terms of Use](https://www.facebook.com/help/instagram/581066165581870) and [Meta Automated Data Collection Terms](https://www.facebook.com/legal/automated_data_collection_terms);
-- having the right to copy, retain, or republish post text and media;
-- handling personal data lawfully, especially in shared, organizational, or public vaults;
-- respecting deleted, private, licensed, sensitive, or minor-related content.
-
-A personal-use disclaimer does not grant permission for automated collection. Authenticated extraction may be restricted by Meta's terms even when technically possible. For a public or commercial product, prefer an officially authorized API/OAuth workflow and obtain legal review.
-
-Meta changes its page markup and access controls without notice. Private, deleted, age-restricted, region-restricted, or login-gated content may fail to parse.
-
-### Video transcription
-
-To include spoken content from Reels and other videos:
-
-1. Choose **OpenAI API** or **Self-hosted Whisper** under **Account access**.
-2. Add the selected provider's key/token and endpoint if self-hosted.
-3. Enable **Transcribe videos** under **Content and media**.
-4. Save the post normally.
-
-The note receives a searchable `### Transcript` section. Transcription is optional and disabled by default. OpenAI may incur API usage charges; self-hosted transcription uses your own server resources. Custom note templates can place it with `{{transcript}}`.
-
-For a Coolify deployment, see [`infra/whisper-service/README.md`](infra/whisper-service/README.md).
+Meta can change page markup and access controls without notice. Private, deleted, age-restricted, region-restricted, or login-gated content may fail.
 
 ## Installation
 
 Requires Obsidian 1.11.4 or later.
 
-Copy `main.js`, `manifest.json`, and `styles.css` into:
+### BRAT
+
+1. Install and enable BRAT in Obsidian.
+2. Choose **Add beta plugin** and enter `Oguzhan-Ozpinar/obsidian-threads-saver`.
+3. Enable **Instagram and Threads Saver** under **Settings → Community plugins**.
+
+### Manual
+
+Copy `main.js`, `manifest.json`, and `styles.css` from the latest GitHub release into:
 
 ```text
-<your-vault>/.obsidian/plugins/obsidian-threads-saver/
+<your-vault>/.obsidian/plugins/instagram-threads-saver/
 ```
 
-Reload Obsidian and enable **Threads & Instagram Saver** under **Settings → Community plugins**.
+Reload Obsidian and enable **Instagram and Threads Saver**.
 
-## Development
+### Upgrading from 1.x beta builds
+
+Version 2.0.0 changes the plugin ID from `obsidian-threads-saver` to the community-directory-compatible `instagram-threads-saver`. If BRAT leaves the old plugin installed, disable and remove the old entry, re-add this repository in BRAT, then enable the newly named plugin. Recheck the destination and transcription settings after migration.
+
+## Development and release checks
 
 ```bash
 npm ci
 npm run check
+npm run release:check
+npm audit
 ```
 
-Development requires Node.js 20.19 or later.
+Development requires Node.js 20.19 or later. The checks cover strict TypeScript, official Obsidian lint rules, URL/host validation, escaping, note integrity, migrations, templates, production bundling, and release-asset consistency.
 
-`npm run check` runs strict TypeScript validation, ESLint, security/data-integrity tests, and a production bundle.
-
-Manual mobile and parser checks are listed in [docs/TESTING.md](docs/TESTING.md). The original audit and product research are in [OBSIDIAN_THREADS_SAVER_AUDIT_TR.md](OBSIDIAN_THREADS_SAVER_AUDIT_TR.md).
+Manual desktop and mobile checks are listed in [docs/TESTING.md](docs/TESTING.md).
 
 ## License
 

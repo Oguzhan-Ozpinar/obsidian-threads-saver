@@ -630,7 +630,7 @@ export async function parseSocialPost(
 				? "Meta returned a login page. The saved sessionid may be expired."
 				: ["share", "t"].includes(parsedUrl.kind)
 					? "Meta returned a login page for a redirecting short/share link. Retry with the direct post URL."
-					: "Meta returned a login page. Add a sessionid in Social Saver settings, then retry.",
+					: "Meta returned a login page. Add a session ID in Instagram and Threads Saver settings, then retry.",
 		);
 	}
 

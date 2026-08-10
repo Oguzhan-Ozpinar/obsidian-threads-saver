@@ -3,6 +3,7 @@ import {
 	DEFAULT_SETTINGS,
 	type PluginSettings,
 } from "./types";
+import { ensureTranscriptPlaceholder } from "./template";
 
 export interface LegacyStoredSettings extends Partial<PluginSettings> {
 	sessionCookie?: string;
@@ -36,7 +37,7 @@ export function migrateStoredSettings(stored: LegacyStoredSettings): {
 	settings: PluginSettings;
 	migrated: boolean;
 } {
-	const settings = { ...DEFAULT_SETTINGS } as PluginSettings;
+	const settings: PluginSettings = { ...DEFAULT_SETTINGS };
 	let migrated = false;
 
 	for (const key of Object.keys(DEFAULT_SETTINGS) as Array<
@@ -58,6 +59,15 @@ export function migrateStoredSettings(stored: LegacyStoredSettings): {
 	if (settings.noteBodyTemplate === LEGACY_NOTE_BODY_TEMPLATE) {
 		settings.noteBodyTemplate = DEFAULT_NOTE_BODY_TEMPLATE;
 		migrated = true;
+	}
+	if (settings.transcribeVideos) {
+		const updatedTemplate = ensureTranscriptPlaceholder(
+			settings.noteBodyTemplate || DEFAULT_NOTE_BODY_TEMPLATE,
+		);
+		if (updatedTemplate !== settings.noteBodyTemplate) {
+			settings.noteBodyTemplate = updatedTemplate;
+			migrated = true;
+		}
 	}
 	if (
 		Array.isArray(settings.tags) &&

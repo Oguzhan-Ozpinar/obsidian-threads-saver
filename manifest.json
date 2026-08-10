@@ -1,9 +1,9 @@
 {
-  "id": "obsidian-threads-saver",
-  "name": "Threads & Instagram Saver",
-  "version": "1.2.0",
+  "id": "instagram-threads-saver",
+  "name": "Instagram and Threads Saver",
+  "version": "2.0.0",
   "minAppVersion": "1.11.4",
-  "description": "Archive Threads and Instagram posts, carousels, and Reels as safe Markdown notes.",
+  "description": "Save Instagram and Threads posts, media, Reels, and searchable transcripts as Markdown notes.",
   "author": "Oguzhan-Ozpinar",
   "authorUrl": "https://github.com/Oguzhan-Ozpinar",
   "isDesktopOnly": false

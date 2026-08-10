@@ -77,7 +77,7 @@ tags:
 {{reply_chain}}
 
 ---
-*Saved with Social Saver on {{saved_at}}*
+*Saved with [Instagram and Threads Saver](https://github.com/Oguzhan-Ozpinar/obsidian-threads-saver) on {{saved_at}}*
 `;
 
 export const DEFAULT_SETTINGS: PluginSettings = {

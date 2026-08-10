@@ -1,5 +1,31 @@
 # Changelog
 
+## [2.0.0] - 2026-08-10
+
+### Added
+
+- A dedicated transcription settings section with provider-specific fields.
+- A **Reset to default** action for the note body template.
+- Automatic `{{transcript}}` insertion when transcription is enabled, including migration for existing custom templates.
+- Show/hide controls for transcription credentials.
+- Automated release-package validation and official Obsidian lint checks.
+
+### Changed
+
+- Renamed the plugin to **Instagram and Threads Saver** across the manifest, commands, documentation, and generated notes.
+- Changed the plugin ID to the community-directory-compatible `instagram-threads-saver`.
+- Reorganized settings into account, destinations, content, transcription, templates, capture automation, and advanced sections.
+- Production bundles are now minified and `main.js` is published only as a release asset.
+
+### Security
+
+- Provider credentials remain in Obsidian Secret Storage.
+- Transcription settings remain hidden until video transcription is explicitly enabled.
+
+### Upgrade note
+
+- The plugin ID changed from `obsidian-threads-saver`. BRAT users may need to remove the old beta entry and add the repository again.
+
 ## [1.2.0] - 2026-08-10
 
 ### Added

@@ -1,4 +1,4 @@
-# Threads Saver — teknik, güvenlik, performans, hukuk ve ürün raporu
+# Instagram and Threads Saver — teknik, güvenlik, performans, hukuk ve ürün raporu
 
 **İnceleme tarihi:** 31 Temmuz 2026
 **İncelenen sürüm:** `1.0.3`
@@ -343,7 +343,7 @@ Kaynaklar:
 
 README'deki bağımsızlık/trademark disclaimer olumlu. Buna rağmen:
 
-- “Threads Saver” adı birinci taraf izlenimi verebilir.
+- “Instagram and Threads Saver” adı birinci taraf izlenimi verebilir.
 - “native Threads UI” ifadesi ve Threads rozeti görsel yakınlık oluşturuyor.
 - Meta/Threads logosu eklenmemeli.
 
@@ -551,7 +551,7 @@ Bu metinler **kritik güvenlik düzeltmeleri tamamlandıktan sonra** kullanılma
 Threads'te çok iyi bir fikir görüp “Kaydet”e basıyorsun.
 Bir hafta sonra ne nerede, hatırlamıyorsun.
 
-Threads Saver for Obsidian ile bir postu:
+Instagram and Threads Saver for Obsidian ile bir postu:
 
 — kendi kasana Markdown olarak kaydet
 — thread zincirini tek notta oku
@@ -595,7 +595,7 @@ Saved listeleri hızlı büyüyor.
 Arama, bağlam ve kendi notların eksik kalıyor.
 
 **Slide 3**
-Threads Saver for Obsidian
+Instagram and Threads Saver for Obsidian
 Postu kendi Markdown kasana taşır.
 
 **Slide 4**
@@ -616,7 +616,7 @@ Kapalı betaya katılmak için “OBSIDIAN” yaz veya bio'daki bağlantıya git
 
 Kaydetmek kolay. Tekrar bulmak zor.
 
-Threads'te gördüğün fikirleri, araştırmaları ve içerik örneklerini kendi Obsidian sistemine taşımak için Threads Saver'ı geliştiriyorum.
+Instagram ve Threads'te gördüğün fikirleri, araştırmaları ve içerik örneklerini kendi Obsidian sistemine taşımak için Instagram and Threads Saver'ı geliştiriyorum.
 
 Amaç yeni bir bookmark mezarlığı kurmak değil; kaydettiğin şeyi tekrar kullanabildiğin bir akış oluşturmak.
 
@@ -643,7 +643,7 @@ Hangi notumla bağlantılı?
 Kaynak + yazar + tarih + senin yorumun
 
 **Slide 5**
-Threads Saver'ın bir sonraki özelliği:
+Instagram and Threads Saver'ın bir sonraki özelliği:
 “Bunu neden kaydettin?” hızlı notu.
 
 **Slide 6**
@@ -653,7 +653,7 @@ Senin saved listen bilgi arşivi mi, dijital mezarlık mı?
 
 Bookmark araçlarının çoğu “yakalama”yı çözüyor. Asıl değer, aylar sonra doğru fikri yeniden bulup kullanabilmekte.
 
-Bu yüzden Threads Saver'da hız kadar bağlamı da önemsiyorum: kaynak, yazar, etiket ve kullanıcının kendi kısa notu aynı yerde.
+Bu yüzden Instagram and Threads Saver'da hız kadar bağlamı da önemsiyorum: kaynak, yazar, etiket ve kullanıcının kendi kısa notu aynı yerde.
 
 Sen kaydettiğin postlara geri dönüyor musun? Yorumlarda sistemini anlat.
 

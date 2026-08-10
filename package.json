@@ -1,7 +1,7 @@
 {
-  "name": "obsidian-threads-saver",
-  "version": "1.2.0",
-  "description": "Archive Threads and Instagram posts, carousels, and Reels as safe Markdown notes in Obsidian.",
+  "name": "instagram-threads-saver",
+  "version": "2.0.0",
+  "description": "Save Instagram and Threads posts, media, Reels, and searchable transcripts as Markdown notes in Obsidian.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node tests/run.mjs",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "release:check": "node scripts/validate-release.mjs"
   },
   "keywords": [
     "obsidian",
@@ -32,10 +33,11 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@eslint/json": "^0.14.0",
     "@types/node": "^20.11.0",
-    "builtin-modules": "^3.3.0",
     "esbuild": "0.28.1",
     "eslint": "^10.8.0",
+    "eslint-plugin-obsidianmd": "^0.4.1",
     "globals": "^17.8.0",
     "obsidian": "1.13.1",
     "tslib": "2.6.2",

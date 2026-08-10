@@ -1,8 +1,9 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type SocialSaverPlugin from "./main";
+import { ensureTranscriptPlaceholder } from "./template";
 import { DEFAULT_NOTE_BODY_TEMPLATE } from "./types";
 
-export class ThreadsSaverSettingTab extends PluginSettingTab {
+export class InstagramThreadsSaverSettingTab extends PluginSettingTab {
 	plugin: SocialSaverPlugin;
 
 	constructor(app: App, plugin: SocialSaverPlugin) {
@@ -42,68 +43,6 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 						button.setIcon(input.type === "password" ? "eye" : "eye-off");
 					});
 				});
-		new Setting(containerEl)
-			.setName("Transcription provider")
-			.setDesc("Choose OpenAI or your own OpenAI-compatible Whisper server.")
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption("openai", "OpenAI API")
-					.addOption("self-hosted", "Self-hosted Whisper")
-					.setValue(this.plugin.settings.transcriptionProvider)
-					.onChange(async (value) => {
-						this.plugin.settings.transcriptionProvider =
-							value === "self-hosted" ? "self-hosted" : "openai";
-						await this.plugin.saveSettings();
-						this.display();
-					}),
-			);
-		if (this.plugin.settings.transcriptionProvider === "openai") {
-			new Setting(containerEl)
-				.setName("OpenAI API key")
-				.setDesc(
-					"Stored in Obsidian Secret Storage and used only for transcription.",
-				)
-				.addText((text) => {
-					text.inputEl.type = "password";
-					text
-						.setPlaceholder("sk-…")
-						.setValue(this.plugin.getOpenAiApiKey())
-						.onChange((value) => {
-							this.plugin.setOpenAiApiKey(value);
-						});
-				});
-		} else {
-			new Setting(containerEl)
-				.setName("Self-hosted transcription endpoint")
-				.setDesc(
-					"Full HTTPS URL, for example https://whisper.example.com/v1/audio/transcriptions.",
-				)
-				.addText((text) =>
-					text
-						.setPlaceholder(
-							"https://whisper.example.com/v1/audio/transcriptions",
-						)
-						.setValue(this.plugin.settings.selfHostedTranscriptionEndpoint)
-						.onChange(async (value) => {
-							this.plugin.settings.selfHostedTranscriptionEndpoint =
-								value.trim();
-							await this.plugin.saveSettings();
-						}),
-				);
-			new Setting(containerEl)
-				.setName("Self-hosted bearer token")
-				.setDesc("Stored in Obsidian Secret Storage, not in data.json.")
-				.addText((text) => {
-					text.inputEl.type = "password";
-					text
-						.setPlaceholder("long random token")
-						.setValue(this.plugin.getSelfHostedTranscriptionToken())
-						.onChange((value) => {
-							this.plugin.setSelfHostedTranscriptionToken(value);
-						});
-				});
-		}
-
 		new Setting(containerEl).setName("Threads destination").setHeading();
 		new Setting(containerEl)
 			.setName("Save mode")
@@ -242,19 +181,6 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 					}),
 			);
 		new Setting(containerEl)
-			.setName("Transcribe videos")
-			.setDesc(
-				"Send video audio to OpenAI and add the spoken content under a Transcript heading.",
-			)
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.transcribeVideos)
-					.onChange(async (value) => {
-						this.plugin.settings.transcribeVideos = value;
-						await this.plugin.saveSettings();
-					}),
-			);
-		new Setting(containerEl)
 			.setName("Attachments folder")
 			.setDesc("Platform subfolders are created below this vault folder.")
 			.addText((text) =>
@@ -278,19 +204,126 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 					}),
 			);
+
+		new Setting(containerEl).setName("Transcription").setHeading();
 		new Setting(containerEl)
-			.setName("Clipboard detection")
+			.setName("Transcribe videos")
 			.setDesc(
-				"Check the clipboard when Obsidian regains focus and offer to save a supported link.",
+				"Add spoken content from videos as searchable Markdown. Videos are sent to the selected provider only when this is enabled.",
 			)
 			.addToggle((toggle) =>
 				toggle
-					.setValue(this.plugin.settings.clipboardAutoDetect)
+					.setValue(this.plugin.settings.transcribeVideos)
 					.onChange(async (value) => {
-						this.plugin.settings.clipboardAutoDetect = value;
+						this.plugin.settings.transcribeVideos = value;
+						if (value) {
+							const currentTemplate =
+								this.plugin.settings.noteBodyTemplate ||
+								DEFAULT_NOTE_BODY_TEMPLATE;
+							const updatedTemplate =
+								ensureTranscriptPlaceholder(currentTemplate);
+							this.plugin.settings.noteBodyTemplate = updatedTemplate;
+							if (updatedTemplate !== currentTemplate) {
+								new Notice(
+									"Added {{transcript}} to the note body template.",
+								);
+							}
+						}
 						await this.plugin.saveSettings();
+						this.display();
 					}),
 			);
+		if (this.plugin.settings.transcribeVideos) {
+			new Setting(containerEl)
+				.setName("Provider")
+				.setDesc("Use OpenAI or an OpenAI-compatible Whisper server.")
+				.addDropdown((dropdown) =>
+					dropdown
+						.addOption("openai", "OpenAI API")
+						.addOption("self-hosted", "Self-hosted Whisper")
+						.setValue(this.plugin.settings.transcriptionProvider)
+						.onChange(async (value) => {
+							this.plugin.settings.transcriptionProvider =
+								value === "self-hosted" ? "self-hosted" : "openai";
+							await this.plugin.saveSettings();
+							this.display();
+						}),
+				);
+			if (this.plugin.settings.transcriptionProvider === "openai") {
+				new Setting(containerEl)
+					.setName("OpenAI API key")
+					.setDesc(
+						"Stored in Obsidian's Secret Storage and used only for transcription.",
+					)
+					.addText((text) => {
+						text.inputEl.type = "password";
+						text
+							.setPlaceholder("sk-…")
+							.setValue(this.plugin.getOpenAiApiKey())
+							.onChange((value) => {
+								this.plugin.setOpenAiApiKey(value);
+							});
+					})
+					.addExtraButton((button) => {
+						button
+							.setIcon("eye")
+							.setTooltip("Show or hide API key")
+							.onClick(() => {
+								const input = button.extraSettingsEl.parentElement?.querySelector(
+									'input[type="password"], input[type="text"]',
+								) as HTMLInputElement | null;
+								if (!input) return;
+								input.type = input.type === "password" ? "text" : "password";
+								button.setIcon(input.type === "password" ? "eye" : "eye-off");
+							});
+					});
+			} else {
+				new Setting(containerEl)
+					.setName("Endpoint")
+					.setDesc(
+						"Full HTTPS URL ending in /v1/audio/transcriptions.",
+					)
+					.addText((text) =>
+						text
+							.setPlaceholder(
+								"https://whisper.example.com/v1/audio/transcriptions",
+							)
+							.setValue(
+								this.plugin.settings.selfHostedTranscriptionEndpoint,
+							)
+							.onChange(async (value) => {
+								this.plugin.settings.selfHostedTranscriptionEndpoint =
+									value.trim();
+								await this.plugin.saveSettings();
+							}),
+					);
+				new Setting(containerEl)
+					.setName("Bearer token")
+					.setDesc("Stored in Obsidian's Secret Storage, not in data.json.")
+					.addText((text) => {
+						text.inputEl.type = "password";
+						text
+							.setPlaceholder("Long random token")
+							.setValue(this.plugin.getSelfHostedTranscriptionToken())
+							.onChange((value) => {
+								this.plugin.setSelfHostedTranscriptionToken(value);
+							});
+					})
+					.addExtraButton((button) => {
+						button
+							.setIcon("eye")
+							.setTooltip("Show or hide bearer token")
+							.onClick(() => {
+								const input = button.extraSettingsEl.parentElement?.querySelector(
+									'input[type="password"], input[type="text"]',
+								) as HTMLInputElement | null;
+								if (!input) return;
+								input.type = input.type === "password" ? "text" : "password";
+								button.setIcon(input.type === "password" ? "eye" : "eye-off");
+							});
+					});
+			}
+		}
 
 		new Setting(containerEl).setName("Templates").setHeading();
 		new Setting(containerEl)
@@ -312,7 +345,7 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Note body template")
 			.setDesc(
-				"Supports escaped display variables and dedicated *_yaml variables from the default template.",
+				"Supports escaped display variables and YAML-safe variables from the default template.",
 			)
 			.addTextArea((text) => {
 				text.inputEl.rows = 12;
@@ -326,7 +359,18 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 						this.plugin.settings.noteBodyTemplate = value;
 						await this.plugin.saveSettings();
 					});
-			});
+			})
+			.addButton((button) =>
+				button
+					.setButtonText("Reset to default")
+					.setTooltip("Restore the built-in note body template")
+					.onClick(async () => {
+						this.plugin.settings.noteBodyTemplate =
+							DEFAULT_NOTE_BODY_TEMPLATE;
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
 		new Setting(containerEl)
 			.setName("Tags")
 			.setDesc("Comma-separated default tags.")
@@ -339,6 +383,21 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 							.split(",")
 							.map((tag) => tag.trim())
 							.filter(Boolean);
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl).setName("Capture automation").setHeading();
+		new Setting(containerEl)
+			.setName("Clipboard detection")
+			.setDesc(
+				"Check the clipboard when Obsidian regains focus and offer to save a supported link.",
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.clipboardAutoDetect)
+					.onChange(async (value) => {
+						this.plugin.settings.clipboardAutoDetect = value;
 						await this.plugin.saveSettings();
 					}),
 			);

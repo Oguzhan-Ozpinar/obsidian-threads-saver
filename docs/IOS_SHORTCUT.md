@@ -1,6 +1,6 @@
 # iOS/iPadOS Kestirme rehberi
 
-Threads & Instagram Saver, iOS Kestirmeler üzerinden paylaşılmış desteklenen bir Threads veya Instagram bağlantısını kabul edebilir.
+Instagram and Threads Saver, iOS Kestirmeler üzerinden paylaşılmış desteklenen bir Instagram veya Threads bağlantısını kabul edebilir.
 
 ## Kurulum
 

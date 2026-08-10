@@ -2,7 +2,7 @@
 
 ## Supported version
 
-Security fixes target the latest release on the default branch. Version 1.1.0 requires Obsidian 1.11.4+ because it uses Obsidian Secret Storage.
+Security fixes target the latest release on the default branch. Version 2.0.0 requires Obsidian 1.11.4+ because it uses Obsidian Secret Storage.
 
 ## Reporting
 
