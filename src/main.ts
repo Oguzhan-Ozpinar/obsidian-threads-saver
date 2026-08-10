@@ -13,6 +13,7 @@ import {
 	parseSupportedSocialUrl,
 } from "./security";
 import { ThreadsSaverSettingTab } from "./settings";
+import type { TranscriptionConfig } from "./transcription";
 import {
 	DEFAULT_SETTINGS,
 	type PluginSettings,
@@ -25,6 +26,8 @@ interface ProcessAndSaveOptions {
 }
 
 const SESSION_SECRET_ID = "social-saver-sessionid";
+const OPENAI_TRANSCRIPTION_SECRET_ID = "social-saver-openai-api-key";
+const SELF_HOSTED_TRANSCRIPTION_SECRET_ID = "social-saver-self-hosted-token";
 
 function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -170,6 +173,44 @@ export default class SocialSaverPlugin extends Plugin {
 
 	setSessionCookie(value: string): void {
 		this.app.secretStorage.setSecret(SESSION_SECRET_ID, value.trim());
+	}
+
+	getOpenAiApiKey(): string {
+		return (
+			this.app.secretStorage.getSecret(OPENAI_TRANSCRIPTION_SECRET_ID) ?? ""
+		);
+	}
+
+	setOpenAiApiKey(value: string): void {
+		this.app.secretStorage.setSecret(
+			OPENAI_TRANSCRIPTION_SECRET_ID,
+			value.trim(),
+		);
+	}
+
+	getSelfHostedTranscriptionToken(): string {
+		return (
+			this.app.secretStorage.getSecret(SELF_HOSTED_TRANSCRIPTION_SECRET_ID) ??
+			""
+		);
+	}
+
+	setSelfHostedTranscriptionToken(value: string): void {
+		this.app.secretStorage.setSecret(
+			SELF_HOSTED_TRANSCRIPTION_SECRET_ID,
+			value.trim(),
+		);
+	}
+
+	getTranscriptionConfig(): TranscriptionConfig {
+		return {
+			provider: this.settings.transcriptionProvider,
+			credential:
+				this.settings.transcriptionProvider === "openai"
+					? this.getOpenAiApiKey()
+					: this.getSelfHostedTranscriptionToken(),
+			selfHostedEndpoint: this.settings.selfHostedTranscriptionEndpoint,
+		};
 	}
 
 	private async checkClipboardOnFocus(): Promise<void> {
@@ -363,14 +404,15 @@ export default class SocialSaverPlugin extends Plugin {
 				this.settings.customUserAgent,
 				{
 					fetchVideos:
-						this.settings.includeMedia &&
-						this.settings.downloadVideos,
+						(this.settings.includeMedia && this.settings.downloadVideos) ||
+						this.settings.transcribeVideos,
 				},
 			);
 			const result = await saveSocialPostToVault(
 				this.app,
 				post,
 				this.settings,
+				this.getTranscriptionConfig(),
 			);
 			this.lastProcessedClipboardUrl = parsed.canonicalUrl;
 			if (openFile) {

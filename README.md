@@ -1,6 +1,6 @@
 # Threads & Instagram Saver for Obsidian
 
-Archive supported Threads and Instagram posts as Markdown in your own Obsidian vault. The plugin detects the platform automatically, keeps the original source, can download media locally, and does not require a developer-operated account or cloud service.
+Archive supported Threads and Instagram posts as Markdown in your own Obsidian vault. The plugin detects the platform automatically, keeps the original source, can download media locally, and supports either OpenAI or a self-hosted Whisper transcription endpoint.
 
 > This is an independent, unofficial community plugin. It is not affiliated with or endorsed by Meta, Instagram, Threads, or Obsidian.
 
@@ -10,6 +10,7 @@ Archive supported Threads and Instagram posts as Markdown in your own Obsidian v
 - Instagram posts, carousels, Reels, legacy video links, and `/share/p/` links
 - One note per post or one managed archive file, configured separately per platform
 - Local JPG, PNG, WebP, GIF, and MP4 downloads
+- Optional video speech transcription into searchable Markdown
 - Clipboard command, optional focus detection, editor context menu, bulk inbox processing, and Obsidian deep links
 - Custom Markdown/frontmatter templates and optional escaped visual cards
 - Safe updates: the plugin only updates content carrying its platform/post identity markers
@@ -71,6 +72,8 @@ Android community plugins cannot bypass Obsidian's native share dialog. The clip
 | Include media | Add supported media to the note | On |
 | Download media locally | Copy media into the vault | On |
 | Download videos | Include MP4/Reel downloads | On |
+| Transcription provider | OpenAI API or self-hosted Whisper | OpenAI |
+| Transcribe videos | Send video audio to the selected provider and add a `Transcript` section | Off |
 | Attachments folder | Parent folder for platform media | `attachments/social-saver/` |
 | Unroll Threads chains | Include sequential same-author replies | On |
 | Visual post card | Add an escaped HTML card | Off |
@@ -82,6 +85,8 @@ Short/share links that may redirect are deliberately fetched without the explici
 ## Security and privacy
 
 - The optional `sessionid` is stored through Obsidian Secret Storage (Obsidian 1.11.4+), not in this plugin's `data.json`. Treat it like a password.
+- The optional OpenAI API key and self-hosted bearer token are stored through Obsidian Secret Storage, not in `data.json`.
+- When video transcription is enabled, video bytes are sent directly from Obsidian to the selected transcription endpoint; the transcript is then stored in the note and credentials are never written to the vault.
 - The plugin sends page requests only to validated Threads/Instagram hosts. Media requests are limited to validated Meta CDN hosts.
 - It has no telemetry, analytics, developer server, or remote database.
 - It never automatically deletes vault files.
@@ -106,6 +111,19 @@ This tool is intended for personal note-taking and research. You are responsible
 A personal-use disclaimer does not grant permission for automated collection. Authenticated extraction may be restricted by Meta's terms even when technically possible. For a public or commercial product, prefer an officially authorized API/OAuth workflow and obtain legal review.
 
 Meta changes its page markup and access controls without notice. Private, deleted, age-restricted, region-restricted, or login-gated content may fail to parse.
+
+### Video transcription
+
+To include spoken content from Reels and other videos:
+
+1. Choose **OpenAI API** or **Self-hosted Whisper** under **Account access**.
+2. Add the selected provider's key/token and endpoint if self-hosted.
+3. Enable **Transcribe videos** under **Content and media**.
+4. Save the post normally.
+
+The note receives a searchable `### Transcript` section. Transcription is optional and disabled by default. OpenAI may incur API usage charges; self-hosted transcription uses your own server resources. Custom note templates can place it with `{{transcript}}`.
+
+For a Coolify deployment, see [`infra/whisper-service/README.md`](infra/whisper-service/README.md).
 
 ## Installation
 

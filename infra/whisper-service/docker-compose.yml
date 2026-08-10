@@ -1,0 +1,19 @@
+services:
+  whisper:
+    build: .
+    restart: unless-stopped
+    environment:
+      TRANSCRIPTION_API_KEY: ${TRANSCRIPTION_API_KEY:?set-a-long-random-token-in-coolify}
+      WHISPER_MODEL: ${WHISPER_MODEL:-base}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      WHISPER_CPU_THREADS: ${WHISPER_CPU_THREADS:-4}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
+      MODEL_CACHE: /models
+    volumes:
+      - whisper-models:/models
+    expose:
+      - "8000"
+
+volumes:
+  whisper-models:

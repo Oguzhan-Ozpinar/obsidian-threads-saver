@@ -28,10 +28,10 @@ __export(main_exports, {
   default: () => SocialSaverPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 
 // src/downloader.ts
-var import_obsidian = require("obsidian");
+var import_obsidian2 = require("obsidian");
 
 // src/security.ts
 var THREADS_HOSTS = /* @__PURE__ */ new Set([
@@ -173,6 +173,125 @@ function sanitizeTag(value) {
   return value.trim().replace(/^#+/, "").replace(/[\s,#[\]]+/g, "-").replace(/[^A-Za-z0-9_\-/À-ÖØ-öø-ÿğüşöçıİĞÜŞÖÇ]/g, "").replace(/-+/g, "-").replace(/^[-/]+|[-/]+$/g, "");
 }
 
+// src/transcription.ts
+var import_obsidian = require("obsidian");
+var OPENAI_TRANSCRIPTION_ENDPOINT = "https://api.openai.com/v1/audio/transcriptions";
+var OPENAI_TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
+var SELF_HOSTED_TRANSCRIPTION_MODEL = "Systran/faster-whisper-base";
+var MAX_TRANSCRIPTION_BYTES = 20 * 1024 * 1024;
+function concatBytes(parts) {
+  const total = parts.reduce((length, part) => length + part.byteLength, 0);
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.byteLength;
+  }
+  return output.buffer;
+}
+function multipartBody(file, model, language) {
+  const boundary = `--------------------------social-saver-${Date.now().toString(16)}`;
+  const encoder = new TextEncoder();
+  const prefix = [
+    `--${boundary}\r
+`,
+    'Content-Disposition: form-data; name="model"\r\n\r\n',
+    `${model}\r
+`,
+    `--${boundary}\r
+`,
+    `Content-Disposition: form-data; name="file"; filename="${file.fileName}"\r
+`,
+    "Content-Type: video/mp4\r\n\r\n"
+  ].join("");
+  const languagePart = language ? [
+    `\r
+--${boundary}\r
+`,
+    'Content-Disposition: form-data; name="language"\r\n\r\n',
+    `${language}\r
+`
+  ].join("") : "";
+  const suffix = `\r
+--${boundary}--\r
+`;
+  return {
+    body: concatBytes([
+      encoder.encode(prefix),
+      new Uint8Array(file.data),
+      encoder.encode(languagePart),
+      encoder.encode(suffix)
+    ]),
+    contentType: `multipart/form-data; boundary=${boundary}`
+  };
+}
+function responseError(response) {
+  try {
+    const payload = JSON.parse(response.text);
+    if (payload.error?.message) return payload.error.message;
+  } catch {
+  }
+  return `Transcription request failed (HTTP ${response.status}).`;
+}
+async function transcribeVideo(config, file, language) {
+  const credential = config.credential.trim();
+  if (!credential) {
+    throw new Error(
+      config.provider === "openai" ? "OpenAI API key is not configured." : "Self-hosted transcription token is not configured."
+    );
+  }
+  if (file.data.byteLength > MAX_TRANSCRIPTION_BYTES) {
+    throw new Error("Video exceeds the 20 MiB transcription limit.");
+  }
+  const endpoint = config.provider === "openai" ? OPENAI_TRANSCRIPTION_ENDPOINT : validateSelfHostedEndpoint(config.selfHostedEndpoint);
+  const request = multipartBody(
+    file,
+    config.provider === "openai" ? OPENAI_TRANSCRIPTION_MODEL : SELF_HOSTED_TRANSCRIPTION_MODEL,
+    language?.trim() || void 0
+  );
+  const response = await (0, import_obsidian.requestUrl)({
+    url: endpoint,
+    method: "POST",
+    contentType: request.contentType,
+    headers: {
+      Authorization: `Bearer ${credential}`,
+      Accept: "application/json"
+    },
+    body: request.body,
+    throw: false
+  });
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(responseError(response));
+  }
+  const payload = response.json;
+  if (typeof payload.text !== "string" || !payload.text.trim()) {
+    throw new Error("Transcription service returned no text.");
+  }
+  return payload.text.trim();
+}
+function validateSelfHostedEndpoint(value) {
+  const raw = value?.trim() ?? "";
+  if (!raw || /[\r\n]/.test(raw)) {
+    throw new Error("Self-hosted transcription endpoint is not configured.");
+  }
+  try {
+    const endpoint = new URL(raw);
+    const localHttp = endpoint.protocol === "http:" && ["localhost", "127.0.0.1"].includes(endpoint.hostname);
+    if (endpoint.protocol !== "https:" && !localHttp) {
+      throw new Error("Self-hosted endpoint must use HTTPS.");
+    }
+    return endpoint.toString();
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("HTTPS")) {
+      throw error;
+    }
+    throw Object.assign(
+      new Error("Self-hosted transcription endpoint is invalid."),
+      { cause: error }
+    );
+  }
+}
+
 // src/downloader.ts
 var MAX_MEDIA_ITEMS = 10;
 var MAX_MEDIA_BYTES = 20 * 1024 * 1024;
@@ -191,7 +310,7 @@ function safeVaultPath(value, allowEmpty = false) {
   if (!raw || raw.startsWith("/") || raw.split("/").some((segment) => segment === "..")) {
     throw new Error(`Unsafe vault path: ${value}`);
   }
-  return (0, import_obsidian.normalizePath)(raw);
+  return (0, import_obsidian2.normalizePath)(raw);
 }
 async function ensureFolderExists(app, folderPath) {
   const normalized = safeVaultPath(folderPath, true);
@@ -203,7 +322,7 @@ async function ensureFolderExists(app, folderPath) {
     const existing = app.vault.getAbstractFileByPath(current);
     if (!existing) {
       await app.vault.createFolder(current);
-    } else if (!(existing instanceof import_obsidian.TFolder)) {
+    } else if (!(existing instanceof import_obsidian2.TFolder)) {
       throw new Error(`A file blocks the folder path: ${current}`);
     }
   }
@@ -228,7 +347,7 @@ async function downloadOneMedia(app, folder, job) {
     };
   }
   try {
-    const response = await (0, import_obsidian.requestUrl)({
+    const response = await (0, import_obsidian2.requestUrl)({
       url: validUrl.toString(),
       method: "GET",
       throw: false
@@ -251,14 +370,15 @@ async function downloadOneMedia(app, folder, job) {
         byteLength: 0
       };
     }
-    const filePath = (0, import_obsidian.normalizePath)(
+    const filePath = (0, import_obsidian2.normalizePath)(
       `${folder}/${sanitizeFileName(job.fileStem)}.${extension}`
     );
     const existing = app.vault.getAbstractFileByPath(filePath);
-    if (existing instanceof import_obsidian.TFile) {
+    if (existing instanceof import_obsidian2.TFile) {
       return {
         fallbackEmbed: remoteMediaMarkdown(job.item, job.label),
         existingEmbed: `![[${filePath}]]`,
+        binary: response.arrayBuffer,
         byteLength: 0
       };
     }
@@ -304,31 +424,72 @@ function mediaJobs(post, settings) {
   }
   return jobs;
 }
-async function renderMedia(app, post, settings) {
-  if (!settings.includeMedia) return [];
-  const jobs = mediaJobs(post, settings);
-  if (!settings.downloadMediaLocally) {
-    return jobs.map((job) => remoteMediaMarkdown(job.item, job.label));
+function transcriptionJobs(post, settings) {
+  const jobs = [];
+  const append = (items, prefix) => {
+    for (const item of items) {
+      if (item.type !== "video") continue;
+      const index = jobs.length + 1;
+      jobs.push({
+        item,
+        label: `Video ${index}`,
+        fileStem: `${post.platform}_${post.id}_${prefix}_${index}`
+      });
+      if (jobs.length >= MAX_MEDIA_ITEMS) return;
+    }
+  };
+  append(post.media, "post");
+  if (settings.unrollThreadChain && post.replyChain) {
+    for (let index = 0; index < post.replyChain.length; index += 1) {
+      append(post.replyChain[index].media, `reply_${index + 1}`);
+      if (jobs.length >= MAX_MEDIA_ITEMS) break;
+    }
   }
+  return jobs;
+}
+function mediaJobKey(job) {
+  return `${job.item.type}:${job.item.url}`;
+}
+async function renderMedia(app, post, settings, transcriptionConfig) {
+  const jobs = settings.includeMedia ? mediaJobs(post, settings) : [];
+  const transcriptJobs = settings.transcribeVideos ? transcriptionJobs(post, settings) : [];
+  if (transcriptJobs.length > 0 && !transcriptionConfig?.credential.trim()) {
+    throw new Error(
+      "Video transcription is enabled, but the selected provider is not configured."
+    );
+  }
+  if (jobs.length === 0 && transcriptJobs.length === 0) {
+    return { embeds: [], transcript: "" };
+  }
+  const embeds = settings.includeMedia && !settings.downloadMediaLocally ? jobs.map((job) => remoteMediaMarkdown(job.item, job.label)) : [];
   const folder = safeVaultPath(
     `${settings.attachmentsFolder}/${post.platform}`
   );
-  await ensureFolderExists(app, folder);
-  const embeds = [];
+  if (settings.downloadMediaLocally) await ensureFolderExists(app, folder);
+  const mediaKeys = new Set(jobs.map(mediaJobKey));
+  const transcriptKeys = new Set(transcriptJobs.map(mediaJobKey));
+  const jobsToFetch = settings.downloadMediaLocally ? [
+    ...jobs,
+    ...transcriptJobs.filter(
+      (job) => !mediaKeys.has(mediaJobKey(job))
+    )
+  ] : transcriptJobs;
+  const transcriptBinaries = /* @__PURE__ */ new Map();
   let totalBytes = 0;
-  for (let start = 0; start < jobs.length; start += DOWNLOAD_CONCURRENCY) {
-    const batch = jobs.slice(start, start + DOWNLOAD_CONCURRENCY);
-    if (totalBytes >= MAX_TOTAL_MEDIA_BYTES) {
-      embeds.push(
-        ...jobs.slice(start).map((job) => remoteMediaMarkdown(job.item, job.label))
-      );
-      break;
-    }
+  for (let start = 0; start < jobsToFetch.length; start += DOWNLOAD_CONCURRENCY) {
+    const batch = jobsToFetch.slice(start, start + DOWNLOAD_CONCURRENCY);
     const results = await Promise.all(
       batch.map((job) => downloadOneMedia(app, folder, job))
     );
     for (let index = 0; index < results.length; index += 1) {
       const result = results[index];
+      const job = batch[index];
+      if (result.binary && transcriptKeys.has(mediaJobKey(job))) {
+        transcriptBinaries.set(mediaJobKey(job), result.binary);
+      }
+      if (!mediaKeys.has(mediaJobKey(job)) || !settings.downloadMediaLocally) {
+        continue;
+      }
       if (result.existingEmbed) {
         embeds.push(result.existingEmbed);
         continue;
@@ -350,7 +511,25 @@ async function renderMedia(app, post, settings) {
       }
     }
   }
-  return embeds;
+  const transcriptParts = [];
+  for (let index = 0; index < transcriptJobs.length; index += 1) {
+    const job = transcriptJobs[index];
+    const binary = transcriptBinaries.get(mediaJobKey(job));
+    if (!binary) continue;
+    const text = await transcribeVideo(transcriptionConfig, {
+      fileName: `${post.platform}-${post.id}-video-${index + 1}.mp4`,
+      data: binary
+    });
+    transcriptParts.push(`#### Video ${index + 1}
+
+${quoteMarkdown(text)}`);
+  }
+  return {
+    embeds,
+    transcript: transcriptParts.length > 0 ? `### Transcript
+
+${transcriptParts.join("\n\n")}` : ""
+  };
 }
 function quoteMarkdown(value) {
   return value.split(/\r?\n/).map((line) => `> ${escapeMarkdownText(line)}`).join("\n");
@@ -419,8 +598,13 @@ function replaceTemplate(template, values) {
     (match, key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match
   );
 }
-async function generateSocialNoteContent(app, post, settings) {
-  const media = await renderMedia(app, post, settings);
+async function generateSocialNoteContent(app, post, settings, transcriptionConfig) {
+  const renderedMedia = await renderMedia(
+    app,
+    post,
+    settings,
+    transcriptionConfig
+  );
   const date = post.timestamp ? new Date(post.timestamp).toISOString().split("T")[0] : (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
   const savedAt = (/* @__PURE__ */ new Date()).toISOString();
   const platformLabel = post.platform === "threads" ? "Threads" : "Instagram";
@@ -452,9 +636,10 @@ async function generateSocialNoteContent(app, post, settings) {
     tags: tags.map((tag) => `  - ${yamlString(tag)}`).join("\n"),
     visual_card: settings.useVisualCard ? renderVisualPostCard(post, date, settings.unrollThreadChain) : "",
     content: settings.useVisualCard || hasThread ? "" : quoteMarkdown(post.content),
-    media: media.length > 0 ? `### Media
+    transcript: renderedMedia.transcript,
+    media: renderedMedia.embeds.length > 0 ? `### Media
 
-${media.join("\n\n")}` : "",
+${renderedMedia.embeds.join("\n\n")}` : "",
     reply_chain: settings.unrollThreadChain ? formatReplyChain(post) : ""
   };
   const rawTitle = replaceTemplate(settings.noteTitleTemplate, {
@@ -523,10 +708,10 @@ function destinationFor(post, settings) {
   };
 }
 async function nextAvailablePath(app, folder, title) {
-  const base = (0, import_obsidian.normalizePath)(`${folder}/${title}.md`);
+  const base = (0, import_obsidian2.normalizePath)(`${folder}/${title}.md`);
   if (!app.vault.getAbstractFileByPath(base)) return base;
   for (let index = 2; index < 1e4; index += 1) {
-    const candidate = (0, import_obsidian.normalizePath)(`${folder}/${title} ${index}.md`);
+    const candidate = (0, import_obsidian2.normalizePath)(`${folder}/${title} ${index}.md`);
     if (!app.vault.getAbstractFileByPath(candidate)) return candidate;
   }
   throw new Error("Could not find an available note filename.");
@@ -537,17 +722,22 @@ async function isManagedPostFile(app, file, post) {
 }
 async function findLegacyManagedFile(app, folderPath, post, excludedPaths) {
   const folder = app.vault.getAbstractFileByPath(folderPath);
-  if (!(folder instanceof import_obsidian.TFolder)) return null;
+  if (!(folder instanceof import_obsidian2.TFolder)) return null;
   for (const child of folder.children) {
-    if (child instanceof import_obsidian.TFile && child.extension === "md" && child.basename.includes(post.id) && !excludedPaths.has(child.path) && await isManagedPostFile(app, child, post)) {
+    if (child instanceof import_obsidian2.TFile && child.extension === "md" && child.basename.includes(post.id) && !excludedPaths.has(child.path) && await isManagedPostFile(app, child, post)) {
       return child;
     }
   }
   return null;
 }
-async function saveSocialPostToVault(app, post, settings) {
+async function saveSocialPostToVault(app, post, settings, transcriptionConfig) {
   const destination = destinationFor(post, settings);
-  const generated = await generateSocialNoteContent(app, post, settings);
+  const generated = await generateSocialNoteContent(
+    app,
+    post,
+    settings,
+    transcriptionConfig
+  );
   if (destination.mode === "single-file") {
     const targetPath = safeVaultPath(
       destination.targetFile.toLowerCase().endsWith(".md") ? destination.targetFile : `${destination.targetFile}.md`
@@ -571,7 +761,7 @@ ${marker(post.platform, post.id, "end")}`;
 ${managedBlock}
 `
       );
-    } else if (existingTarget instanceof import_obsidian.TFile) {
+    } else if (existingTarget instanceof import_obsidian2.TFile) {
       file = existingTarget;
       await app.vault.process(existingTarget, (existing) => {
         const replaced = replaceManagedBlock(existing, post, managedBlock);
@@ -598,11 +788,11 @@ ${managedBlock}
     `${destination.folder}/${identityTitle}.md`
   );
   const identityFile = app.vault.getAbstractFileByPath(identityPath);
-  if (preferred instanceof import_obsidian.TFile && await isManagedPostFile(app, preferred, post)) {
+  if (preferred instanceof import_obsidian2.TFile && await isManagedPostFile(app, preferred, post)) {
     await app.vault.process(preferred, () => managed);
     return { file: preferred };
   }
-  if (identityFile instanceof import_obsidian.TFile && await isManagedPostFile(app, identityFile, post)) {
+  if (identityFile instanceof import_obsidian2.TFile && await isManagedPostFile(app, identityFile, post)) {
     await app.vault.process(identityFile, () => managed);
     return { file: identityFile };
   }
@@ -650,6 +840,8 @@ tags:
 
 {{content}}
 
+{{transcript}}
+
 {{media}}
 
 {{reply_chain}}
@@ -667,6 +859,9 @@ var DEFAULT_SETTINGS = {
   attachmentsFolder: "attachments/social-saver",
   downloadMediaLocally: true,
   downloadVideos: true,
+  transcribeVideos: false,
+  transcriptionProvider: "openai",
+  selfHostedTranscriptionEndpoint: "",
   includeMedia: true,
   clipboardAutoDetect: false,
   unrollThreadChain: true,
@@ -732,7 +927,7 @@ function migrateStoredSettings(stored) {
 }
 
 // src/parser.ts
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 var DEFAULT_USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 var MAX_HTML_BYTES = 10 * 1024 * 1024;
 var MAX_JSON_BYTES = 2 * 1024 * 1024;
@@ -1035,7 +1230,7 @@ async function parseSocialPost(inputUrl, sessionCookie, userProvidedUserAgent, o
   const requestPage = async (cookieHeader) => {
     const requestHeaders = { ...headers };
     if (cookieHeader) requestHeaders.Cookie = cookieHeader;
-    const page = await (0, import_obsidian2.requestUrl)({
+    const page = await (0, import_obsidian3.requestUrl)({
       url: parsedUrl.canonicalUrl,
       method: "GET",
       headers: requestHeaders,
@@ -1119,7 +1314,7 @@ async function parseSocialPost(inputUrl, sessionCookie, userProvidedUserAgent, o
   if (ogVideo && fetchVideos) collector.add(ogVideo, "video");
   if (fetchVideos && parsedUrl.platform === "instagram" && parsedUrl.kind === "reel" && !collector.items.some((item) => item.type === "video")) {
     try {
-      const embedResponse = await (0, import_obsidian2.requestUrl)({
+      const embedResponse = await (0, import_obsidian3.requestUrl)({
         url: `https://www.instagram.com/reel/${parsedUrl.id}/embed/`,
         method: "GET",
         headers,
@@ -1159,8 +1354,8 @@ async function parseSocialPost(inputUrl, sessionCookie, userProvidedUserAgent, o
 }
 
 // src/settings.ts
-var import_obsidian3 = require("obsidian");
-var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
+var import_obsidian4 = require("obsidian");
+var ThreadsSaverSettingTab = class extends import_obsidian4.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -1168,8 +1363,8 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    new import_obsidian3.Setting(containerEl).setName("Account access").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("Meta session ID").setDesc(
+    new import_obsidian4.Setting(containerEl).setName("Account access").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("Meta session ID").setDesc(
       "Optional. Used only for validated Threads and Instagram page requests. Stored in Obsidian's secret storage, not the plugin data file. Treat it like a password."
     ).addText((text) => {
       text.inputEl.type = "password";
@@ -1186,8 +1381,42 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
         button.setIcon(input.type === "password" ? "eye" : "eye-off");
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("Threads destination").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("Save mode").setDesc("Create one note per post, or maintain one managed archive file.").addDropdown(
+    new import_obsidian4.Setting(containerEl).setName("Transcription provider").setDesc("Choose OpenAI or your own OpenAI-compatible Whisper server.").addDropdown(
+      (dropdown) => dropdown.addOption("openai", "OpenAI API").addOption("self-hosted", "Self-hosted Whisper").setValue(this.plugin.settings.transcriptionProvider).onChange(async (value) => {
+        this.plugin.settings.transcriptionProvider = value === "self-hosted" ? "self-hosted" : "openai";
+        await this.plugin.saveSettings();
+        this.display();
+      })
+    );
+    if (this.plugin.settings.transcriptionProvider === "openai") {
+      new import_obsidian4.Setting(containerEl).setName("OpenAI API key").setDesc(
+        "Stored in Obsidian Secret Storage and used only for transcription."
+      ).addText((text) => {
+        text.inputEl.type = "password";
+        text.setPlaceholder("sk-\u2026").setValue(this.plugin.getOpenAiApiKey()).onChange((value) => {
+          this.plugin.setOpenAiApiKey(value);
+        });
+      });
+    } else {
+      new import_obsidian4.Setting(containerEl).setName("Self-hosted transcription endpoint").setDesc(
+        "Full HTTPS URL, for example https://whisper.example.com/v1/audio/transcriptions."
+      ).addText(
+        (text) => text.setPlaceholder(
+          "https://whisper.example.com/v1/audio/transcriptions"
+        ).setValue(this.plugin.settings.selfHostedTranscriptionEndpoint).onChange(async (value) => {
+          this.plugin.settings.selfHostedTranscriptionEndpoint = value.trim();
+          await this.plugin.saveSettings();
+        })
+      );
+      new import_obsidian4.Setting(containerEl).setName("Self-hosted bearer token").setDesc("Stored in Obsidian Secret Storage, not in data.json.").addText((text) => {
+        text.inputEl.type = "password";
+        text.setPlaceholder("long random token").setValue(this.plugin.getSelfHostedTranscriptionToken()).onChange((value) => {
+          this.plugin.setSelfHostedTranscriptionToken(value);
+        });
+      });
+    }
+    new import_obsidian4.Setting(containerEl).setName("Threads destination").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("Save mode").setDesc("Create one note per post, or maintain one managed archive file.").addDropdown(
       (dropdown) => dropdown.addOption("folder", "One note per post").addOption("single-file", "Single archive file").setValue(this.plugin.settings.threadsSaveMode).onChange(async (value) => {
         this.plugin.settings.threadsSaveMode = value === "single-file" ? "single-file" : "folder";
         await this.plugin.saveSettings();
@@ -1195,22 +1424,22 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
       })
     );
     if (this.plugin.settings.threadsSaveMode === "folder") {
-      new import_obsidian3.Setting(containerEl).setName("Threads folder").setDesc("Vault folder for Threads notes.").addText(
+      new import_obsidian4.Setting(containerEl).setName("Threads folder").setDesc("Vault folder for Threads notes.").addText(
         (text) => text.setPlaceholder("Social/Threads").setValue(this.plugin.settings.threadsFolder).onChange(async (value) => {
           this.plugin.settings.threadsFolder = value.trim() || "Social/Threads";
           await this.plugin.saveSettings();
         })
       );
     } else {
-      new import_obsidian3.Setting(containerEl).setName("Threads archive file").setDesc("Markdown file used as the managed Threads archive.").addText(
+      new import_obsidian4.Setting(containerEl).setName("Threads archive file").setDesc("Markdown file used as the managed Threads archive.").addText(
         (text) => text.setPlaceholder("Social/Threads.md").setValue(this.plugin.settings.threadsTargetFile).onChange(async (value) => {
           this.plugin.settings.threadsTargetFile = value.trim() || "Social/Threads.md";
           await this.plugin.saveSettings();
         })
       );
     }
-    new import_obsidian3.Setting(containerEl).setName("Instagram destination").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("Save mode").setDesc("Create one note per post, or maintain one managed archive file.").addDropdown(
+    new import_obsidian4.Setting(containerEl).setName("Instagram destination").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("Save mode").setDesc("Create one note per post, or maintain one managed archive file.").addDropdown(
       (dropdown) => dropdown.addOption("folder", "One note per post").addOption("single-file", "Single archive file").setValue(this.plugin.settings.instagramSaveMode).onChange(async (value) => {
         this.plugin.settings.instagramSaveMode = value === "single-file" ? "single-file" : "folder";
         await this.plugin.saveSettings();
@@ -1218,58 +1447,66 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
       })
     );
     if (this.plugin.settings.instagramSaveMode === "folder") {
-      new import_obsidian3.Setting(containerEl).setName("Instagram folder").setDesc("Vault folder for Instagram posts and Reels.").addText(
+      new import_obsidian4.Setting(containerEl).setName("Instagram folder").setDesc("Vault folder for Instagram posts and Reels.").addText(
         (text) => text.setPlaceholder("Social/Instagram").setValue(this.plugin.settings.instagramFolder).onChange(async (value) => {
           this.plugin.settings.instagramFolder = value.trim() || "Social/Instagram";
           await this.plugin.saveSettings();
         })
       );
     } else {
-      new import_obsidian3.Setting(containerEl).setName("Instagram archive file").setDesc("Markdown file used as the managed Instagram archive.").addText(
+      new import_obsidian4.Setting(containerEl).setName("Instagram archive file").setDesc("Markdown file used as the managed Instagram archive.").addText(
         (text) => text.setPlaceholder("Social/Instagram.md").setValue(this.plugin.settings.instagramTargetFile).onChange(async (value) => {
           this.plugin.settings.instagramTargetFile = value.trim() || "Social/Instagram.md";
           await this.plugin.saveSettings();
         })
       );
     }
-    new import_obsidian3.Setting(containerEl).setName("Content and media").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("Unroll Threads chains").setDesc("Include sequential replies written by the original author.").addToggle(
+    new import_obsidian4.Setting(containerEl).setName("Content and media").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("Unroll Threads chains").setDesc("Include sequential replies written by the original author.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.unrollThreadChain).onChange(async (value) => {
         this.plugin.settings.unrollThreadChain = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Include media").setDesc("Include supported post images and videos in saved notes.").addToggle(
+    new import_obsidian4.Setting(containerEl).setName("Include media").setDesc("Include supported post images and videos in saved notes.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.includeMedia).onChange(async (value) => {
         this.plugin.settings.includeMedia = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Download media locally").setDesc("Copy supported media to the vault using size and MIME checks.").addToggle(
+    new import_obsidian4.Setting(containerEl).setName("Download media locally").setDesc("Copy supported media to the vault using size and MIME checks.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.downloadMediaLocally).onChange(async (value) => {
         this.plugin.settings.downloadMediaLocally = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Download videos").setDesc("Allow MP4 downloads for Instagram Reels and video posts.").addToggle(
+    new import_obsidian4.Setting(containerEl).setName("Download videos").setDesc("Allow MP4 downloads for Instagram Reels and video posts.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.downloadVideos).onChange(async (value) => {
         this.plugin.settings.downloadVideos = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Attachments folder").setDesc("Platform subfolders are created below this vault folder.").addText(
+    new import_obsidian4.Setting(containerEl).setName("Transcribe videos").setDesc(
+      "Send video audio to OpenAI and add the spoken content under a Transcript heading."
+    ).addToggle(
+      (toggle) => toggle.setValue(this.plugin.settings.transcribeVideos).onChange(async (value) => {
+        this.plugin.settings.transcribeVideos = value;
+        await this.plugin.saveSettings();
+      })
+    );
+    new import_obsidian4.Setting(containerEl).setName("Attachments folder").setDesc("Platform subfolders are created below this vault folder.").addText(
       (text) => text.setPlaceholder("attachments/social-saver").setValue(this.plugin.settings.attachmentsFolder).onChange(async (value) => {
         this.plugin.settings.attachmentsFolder = value.trim() || "attachments/social-saver";
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Visual post card").setDesc("Render escaped post text inside the bundled card style.").addToggle(
+    new import_obsidian4.Setting(containerEl).setName("Visual post card").setDesc("Render escaped post text inside the bundled card style.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.useVisualCard).onChange(async (value) => {
         this.plugin.settings.useVisualCard = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Clipboard detection").setDesc(
+    new import_obsidian4.Setting(containerEl).setName("Clipboard detection").setDesc(
       "Check the clipboard when Obsidian regains focus and offer to save a supported link."
     ).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.clipboardAutoDetect).onChange(async (value) => {
@@ -1277,8 +1514,8 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Templates").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("Note title template").setDesc(
+    new import_obsidian4.Setting(containerEl).setName("Templates").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("Note title template").setDesc(
       "Variables: {{platform}}, {{author_username}}, {{author_name}}, {{id}}"
     ).addText(
       (text) => text.setPlaceholder("{{platform}} - {{author_username}} - {{id}}").setValue(this.plugin.settings.noteTitleTemplate).onChange(async (value) => {
@@ -1286,7 +1523,7 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Note body template").setDesc(
+    new import_obsidian4.Setting(containerEl).setName("Note body template").setDesc(
       "Supports escaped display variables and dedicated *_yaml variables from the default template."
     ).addTextArea((text) => {
       text.inputEl.rows = 12;
@@ -1298,14 +1535,14 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
         await this.plugin.saveSettings();
       });
     });
-    new import_obsidian3.Setting(containerEl).setName("Tags").setDesc("Comma-separated default tags.").addText(
+    new import_obsidian4.Setting(containerEl).setName("Tags").setDesc("Comma-separated default tags.").addText(
       (text) => text.setPlaceholder("social-archive").setValue(this.plugin.settings.tags.join(", ")).onChange(async (value) => {
         this.plugin.settings.tags = value.split(",").map((tag) => tag.trim()).filter(Boolean);
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian3.Setting(containerEl).setName("Advanced").setHeading();
-    new import_obsidian3.Setting(containerEl).setName("Custom user agent").setDesc("Optional request user agent. Leave empty to use the built-in value.").addText(
+    new import_obsidian4.Setting(containerEl).setName("Advanced").setHeading();
+    new import_obsidian4.Setting(containerEl).setName("Custom user agent").setDesc("Optional request user agent. Leave empty to use the built-in value.").addText(
       (text) => text.setPlaceholder("Mozilla/5.0 \u2026").setValue(this.plugin.settings.customUserAgent).onChange(async (value) => {
         this.plugin.settings.customUserAgent = value.trim();
         await this.plugin.saveSettings();
@@ -1316,6 +1553,8 @@ var ThreadsSaverSettingTab = class extends import_obsidian3.PluginSettingTab {
 
 // src/main.ts
 var SESSION_SECRET_ID = "social-saver-sessionid";
+var OPENAI_TRANSCRIPTION_SECRET_ID = "social-saver-openai-api-key";
+var SELF_HOSTED_TRANSCRIPTION_SECRET_ID = "social-saver-self-hosted-token";
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1330,7 +1569,7 @@ ${quoted}
 > [Original post](${escapeMarkdownUrl(url)})
 `;
 }
-var SocialSaverPlugin = class extends import_obsidian4.Plugin {
+var SocialSaverPlugin = class extends import_obsidian5.Plugin {
   constructor() {
     super(...arguments);
     this.settings = { ...DEFAULT_SETTINGS };
@@ -1395,7 +1634,7 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
     const protocolHandler = async (params) => {
       const parsed = params.url ? parseSupportedSocialUrl(params.url) : null;
       if (!parsed) {
-        new import_obsidian4.Notice("Deep link contains an unsupported or unsafe URL.");
+        new import_obsidian5.Notice("Deep link contains an unsupported or unsafe URL.");
         return;
       }
       await this.processAndSaveUrl(parsed.canonicalUrl);
@@ -1436,6 +1675,31 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
   setSessionCookie(value) {
     this.app.secretStorage.setSecret(SESSION_SECRET_ID, value.trim());
   }
+  getOpenAiApiKey() {
+    return this.app.secretStorage.getSecret(OPENAI_TRANSCRIPTION_SECRET_ID) ?? "";
+  }
+  setOpenAiApiKey(value) {
+    this.app.secretStorage.setSecret(
+      OPENAI_TRANSCRIPTION_SECRET_ID,
+      value.trim()
+    );
+  }
+  getSelfHostedTranscriptionToken() {
+    return this.app.secretStorage.getSecret(SELF_HOSTED_TRANSCRIPTION_SECRET_ID) ?? "";
+  }
+  setSelfHostedTranscriptionToken(value) {
+    this.app.secretStorage.setSecret(
+      SELF_HOSTED_TRANSCRIPTION_SECRET_ID,
+      value.trim()
+    );
+  }
+  getTranscriptionConfig() {
+    return {
+      provider: this.settings.transcriptionProvider,
+      credential: this.settings.transcriptionProvider === "openai" ? this.getOpenAiApiKey() : this.getSelfHostedTranscriptionToken(),
+      selfHostedEndpoint: this.settings.selfHostedTranscriptionEndpoint
+    };
+  }
   async checkClipboardOnFocus() {
     try {
       const text = await navigator.clipboard.readText();
@@ -1451,30 +1715,30 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
       const text = await navigator.clipboard.readText();
       const url = extractAllSocialUrls(text)[0];
       if (!url) {
-        new import_obsidian4.Notice(
+        new import_obsidian5.Notice(
           "Clipboard does not contain a supported Threads or Instagram URL."
         );
         return;
       }
       await this.processAndSaveUrl(url);
     } catch {
-      new import_obsidian4.Notice("Could not read the clipboard. Check Obsidian permissions.");
+      new import_obsidian5.Notice("Could not read the clipboard. Check Obsidian permissions.");
     }
   }
   async handleConvertActiveNoteLinks() {
     const activeFile = this.app.workspace.getActiveFile();
     if (!activeFile) {
-      new import_obsidian4.Notice("No active note is open.");
+      new import_obsidian5.Notice("No active note is open.");
       return;
     }
     const initialContent = await this.app.vault.read(activeFile);
     const matches = extractSocialUrlMatches(initialContent);
     const urls = [...new Set(matches.map((match) => match.canonicalUrl))];
     if (urls.length === 0) {
-      new import_obsidian4.Notice("No supported Threads or Instagram URLs found.");
+      new import_obsidian5.Notice("No supported Threads or Instagram URLs found.");
       return;
     }
-    const progress = new import_obsidian4.Notice(`Processing social links: 0/${urls.length}`, 0);
+    const progress = new import_obsidian5.Notice(`Processing social links: 0/${urls.length}`, 0);
     const saved = /* @__PURE__ */ new Map();
     const failed = [];
     try {
@@ -1522,7 +1786,7 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
     } finally {
       progress.hide();
     }
-    new import_obsidian4.Notice(
+    new import_obsidian5.Notice(
       failed.length === 0 ? `Processed ${saved.size} social link(s).` : `Processed ${saved.size}; ${failed.length} failed and remained unchanged.`,
       8e3
     );
@@ -1532,7 +1796,7 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
       const text = await navigator.clipboard.readText();
       const url = extractAllSocialUrls(text)[0];
       if (!url) {
-        new import_obsidian4.Notice(
+        new import_obsidian5.Notice(
           "Clipboard does not contain a supported Threads or Instagram URL."
         );
         return;
@@ -1551,9 +1815,9 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
           post.url
         )
       );
-      new import_obsidian4.Notice("Social post inserted.");
+      new import_obsidian5.Notice("Social post inserted.");
     } catch (error) {
-      new import_obsidian4.Notice(`Could not insert post: ${errorMessage(error)}`);
+      new import_obsidian5.Notice(`Could not insert post: ${errorMessage(error)}`);
     }
   }
   async processAndReplaceLinkInEditor(editor, rawUrl, canonicalUrl, hasSelection, lineNumber) {
@@ -1582,20 +1846,20 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
           { line: lineNumber, ch: start + rawUrl.length }
         );
       }
-      new import_obsidian4.Notice("Social post link converted.");
+      new import_obsidian5.Notice("Social post link converted.");
     } catch (error) {
-      new import_obsidian4.Notice(`Could not convert link: ${errorMessage(error)}`);
+      new import_obsidian5.Notice(`Could not convert link: ${errorMessage(error)}`);
     }
   }
   async processAndSaveUrl(url, options = {}) {
     const { openFile = true, showNotices = true } = options;
     const parsed = parseSupportedSocialUrl(url);
     if (!parsed) {
-      if (showNotices) new import_obsidian4.Notice("Unsupported or unsafe social URL.");
+      if (showNotices) new import_obsidian5.Notice("Unsupported or unsafe social URL.");
       return null;
     }
     if (showNotices) {
-      new import_obsidian4.Notice(
+      new import_obsidian5.Notice(
         `Fetching ${parsed.platform === "threads" ? "Threads" : "Instagram"} post\u2026`
       );
     }
@@ -1605,20 +1869,21 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
         this.getSessionCookie(),
         this.settings.customUserAgent,
         {
-          fetchVideos: this.settings.includeMedia && this.settings.downloadVideos
+          fetchVideos: this.settings.includeMedia && this.settings.downloadVideos || this.settings.transcribeVideos
         }
       );
       const result = await saveSocialPostToVault(
         this.app,
         post,
-        this.settings
+        this.settings,
+        this.getTranscriptionConfig()
       );
       this.lastProcessedClipboardUrl = parsed.canonicalUrl;
       if (openFile) {
         await this.app.workspace.getLeaf(false).openFile(result.file);
       }
       if (showNotices) {
-        new import_obsidian4.Notice(
+        new import_obsidian5.Notice(
           `Saved ${post.platform === "threads" ? "Threads" : "Instagram"} post.`
         );
       }
@@ -1626,7 +1891,7 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
     } catch (error) {
       console.error("Social Saver could not process the URL:", error);
       if (showNotices) {
-        new import_obsidian4.Notice(`Could not save post: ${errorMessage(error)}`, 8e3);
+        new import_obsidian5.Notice(`Could not save post: ${errorMessage(error)}`, 8e3);
       }
       return null;
     }
@@ -1635,7 +1900,7 @@ var SocialSaverPlugin = class extends import_obsidian4.Plugin {
     const parsed = parseSupportedSocialUrl(url);
     if (!parsed) return;
     const platform = parsed.platform === "threads" ? "Threads" : "Instagram";
-    const notice = new import_obsidian4.Notice("", 8e3);
+    const notice = new import_obsidian5.Notice("", 8e3);
     const container = notice.noticeEl.createDiv({
       cls: "threads-notice-container"
     });

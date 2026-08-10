@@ -16,6 +16,9 @@ The suite covers strict URL/host validation, header-control characters, media CD
 
 - Save one direct Threads post and one direct Instagram post.
 - Save an Instagram carousel and Reel with local media on/off.
+- With an OpenAI API key configured, save a Reel with **Transcribe videos** enabled and confirm the note contains `### Transcript`.
+- With the self-hosted provider configured, point the endpoint at `/v1/audio/transcriptions`, save a Reel, and confirm bearer authentication and the transcript response.
+- Confirm transcription remains disabled and no OpenAI request is made when the toggle is off.
 - Confirm media MIME and size failures fall back to remote links.
 - Save the same post twice and confirm the managed note updates.
 - Place an unrelated note at the preferred filename and confirm it is untouched.

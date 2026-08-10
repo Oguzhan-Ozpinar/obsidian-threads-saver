@@ -1,6 +1,7 @@
 export type SocialPlatform = "threads" | "instagram";
 export type SocialMediaType = "image" | "video";
 export type SaveMode = "folder" | "single-file";
+export type TranscriptionProvider = "openai" | "self-hosted";
 
 export interface SocialMediaItem {
   url: string;
@@ -36,6 +37,9 @@ export interface PluginSettings {
   attachmentsFolder: string;
   downloadMediaLocally: boolean;
   downloadVideos: boolean;
+  transcribeVideos: boolean;
+  transcriptionProvider: TranscriptionProvider;
+  selfHostedTranscriptionEndpoint: string;
   includeMedia: boolean;
   clipboardAutoDetect: boolean;
   unrollThreadChain: boolean;
@@ -66,6 +70,8 @@ tags:
 
 {{content}}
 
+{{transcript}}
+
 {{media}}
 
 {{reply_chain}}
@@ -84,6 +90,9 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   attachmentsFolder: "attachments/social-saver",
   downloadMediaLocally: true,
   downloadVideos: true,
+  transcribeVideos: false,
+  transcriptionProvider: "openai",
+  selfHostedTranscriptionEndpoint: "",
   includeMedia: true,
   clipboardAutoDetect: false,
   unrollThreadChain: true,

@@ -14,6 +14,8 @@ import {
 	validateMediaUrl,
 	yamlString,
 } from "./security";
+import { transcribeVideo } from "./transcription";
+import type { TranscriptionConfig } from "./transcription";
 import type {
 	PluginSettings,
 	SavedPostResult,
@@ -45,6 +47,11 @@ interface DownloadResult {
 	existingEmbed?: string;
 	filePath?: string;
 	binary?: ArrayBuffer;
+}
+
+interface MediaRenderResult {
+	embeds: string[];
+	transcript: string;
 }
 
 function safeVaultPath(value: string, allowEmpty = false): string {
@@ -147,6 +154,7 @@ async function downloadOneMedia(
 			return {
 				fallbackEmbed: remoteMediaMarkdown(job.item, job.label),
 				existingEmbed: `![[${filePath}]]`,
+				binary: response.arrayBuffer,
 				byteLength: 0,
 			};
 		}
@@ -196,39 +204,90 @@ function mediaJobs(post: SocialPost, settings: PluginSettings): MediaJob[] {
 	return jobs;
 }
 
+function transcriptionJobs(
+	post: SocialPost,
+	settings: PluginSettings,
+): MediaJob[] {
+	const jobs: MediaJob[] = [];
+	const append = (items: SocialMediaItem[], prefix: string) => {
+		for (const item of items) {
+			if (item.type !== "video") continue;
+			const index = jobs.length + 1;
+			jobs.push({
+				item,
+				label: `Video ${index}`,
+				fileStem: `${post.platform}_${post.id}_${prefix}_${index}`,
+			});
+			if (jobs.length >= MAX_MEDIA_ITEMS) return;
+		}
+	};
+
+	append(post.media, "post");
+	if (settings.unrollThreadChain && post.replyChain) {
+		for (let index = 0; index < post.replyChain.length; index += 1) {
+			append(post.replyChain[index].media, `reply_${index + 1}`);
+			if (jobs.length >= MAX_MEDIA_ITEMS) break;
+		}
+	}
+	return jobs;
+}
+
+function mediaJobKey(job: MediaJob): string {
+	return `${job.item.type}:${job.item.url}`;
+}
+
 async function renderMedia(
 	app: App,
 	post: SocialPost,
 	settings: PluginSettings,
-): Promise<string[]> {
-	if (!settings.includeMedia) return [];
-	const jobs = mediaJobs(post, settings);
-	if (!settings.downloadMediaLocally) {
-		return jobs.map((job) => remoteMediaMarkdown(job.item, job.label));
+	transcriptionConfig?: TranscriptionConfig,
+): Promise<MediaRenderResult> {
+	const jobs = settings.includeMedia ? mediaJobs(post, settings) : [];
+	const transcriptJobs = settings.transcribeVideos
+		? transcriptionJobs(post, settings)
+		: [];
+	if (transcriptJobs.length > 0 && !transcriptionConfig?.credential.trim()) {
+		throw new Error(
+			"Video transcription is enabled, but the selected provider is not configured.",
+		);
+	}
+	if (jobs.length === 0 && transcriptJobs.length === 0) {
+		return { embeds: [], transcript: "" };
 	}
 
+	const embeds = settings.includeMedia && !settings.downloadMediaLocally
+		? jobs.map((job) => remoteMediaMarkdown(job.item, job.label))
+		: [];
 	const folder = safeVaultPath(
 		`${settings.attachmentsFolder}/${post.platform}`,
 	);
-	await ensureFolderExists(app, folder);
-
-	const embeds: string[] = [];
+	if (settings.downloadMediaLocally) await ensureFolderExists(app, folder);
+	const mediaKeys = new Set(jobs.map(mediaJobKey));
+	const transcriptKeys = new Set(transcriptJobs.map(mediaJobKey));
+	const jobsToFetch = settings.downloadMediaLocally
+		? [
+				...jobs,
+				...transcriptJobs.filter(
+					(job) => !mediaKeys.has(mediaJobKey(job)),
+				),
+			]
+		: transcriptJobs;
+	const transcriptBinaries = new Map<string, ArrayBuffer>();
 	let totalBytes = 0;
-	for (let start = 0; start < jobs.length; start += DOWNLOAD_CONCURRENCY) {
-		const batch = jobs.slice(start, start + DOWNLOAD_CONCURRENCY);
-		if (totalBytes >= MAX_TOTAL_MEDIA_BYTES) {
-			embeds.push(
-				...jobs
-					.slice(start)
-					.map((job) => remoteMediaMarkdown(job.item, job.label)),
-			);
-			break;
-		}
+	for (let start = 0; start < jobsToFetch.length; start += DOWNLOAD_CONCURRENCY) {
+		const batch = jobsToFetch.slice(start, start + DOWNLOAD_CONCURRENCY);
 		const results = await Promise.all(
 			batch.map((job) => downloadOneMedia(app, folder, job)),
 		);
 		for (let index = 0; index < results.length; index += 1) {
 			const result = results[index];
+			const job = batch[index];
+			if (result.binary && transcriptKeys.has(mediaJobKey(job))) {
+				transcriptBinaries.set(mediaJobKey(job), result.binary);
+			}
+			if (!mediaKeys.has(mediaJobKey(job)) || !settings.downloadMediaLocally) {
+				continue;
+			}
 			if (result.existingEmbed) {
 				embeds.push(result.existingEmbed);
 				continue;
@@ -250,7 +309,25 @@ async function renderMedia(
 			}
 		}
 	}
-	return embeds;
+
+	const transcriptParts: string[] = [];
+	for (let index = 0; index < transcriptJobs.length; index += 1) {
+		const job = transcriptJobs[index];
+		const binary = transcriptBinaries.get(mediaJobKey(job));
+		if (!binary) continue;
+		const text = await transcribeVideo(transcriptionConfig!, {
+			fileName: `${post.platform}-${post.id}-video-${index + 1}.mp4`,
+			data: binary,
+		});
+		transcriptParts.push(`#### Video ${index + 1}\n\n${quoteMarkdown(text)}`);
+	}
+	return {
+		embeds,
+		transcript:
+			transcriptParts.length > 0
+				? `### Transcript\n\n${transcriptParts.join("\n\n")}`
+				: "",
+	};
 }
 
 function quoteMarkdown(value: string): string {
@@ -338,8 +415,14 @@ export async function generateSocialNoteContent(
 	app: App,
 	post: SocialPost,
 	settings: PluginSettings,
+	transcriptionConfig?: TranscriptionConfig,
 ): Promise<{ title: string; content: string }> {
-	const media = await renderMedia(app, post, settings);
+	const renderedMedia = await renderMedia(
+		app,
+		post,
+		settings,
+		transcriptionConfig,
+	);
 	const date = post.timestamp
 		? new Date(post.timestamp).toISOString().split("T")[0]
 		: new Date().toISOString().split("T")[0];
@@ -377,7 +460,11 @@ export async function generateSocialNoteContent(
 			: "",
 		content:
 			settings.useVisualCard || hasThread ? "" : quoteMarkdown(post.content),
-		media: media.length > 0 ? `### Media\n\n${media.join("\n\n")}` : "",
+		transcript: renderedMedia.transcript,
+		media:
+			renderedMedia.embeds.length > 0
+				? `### Media\n\n${renderedMedia.embeds.join("\n\n")}`
+				: "",
 		reply_chain: settings.unrollThreadChain ? formatReplyChain(post) : "",
 	};
 
@@ -506,9 +593,15 @@ export async function saveSocialPostToVault(
 	app: App,
 	post: SocialPost,
 	settings: PluginSettings,
+	transcriptionConfig?: TranscriptionConfig,
 ): Promise<SavedPostResult> {
 	const destination = destinationFor(post, settings);
-	const generated = await generateSocialNoteContent(app, post, settings);
+	const generated = await generateSocialNoteContent(
+		app,
+		post,
+		settings,
+		transcriptionConfig,
+	);
 
 	if (destination.mode === "single-file") {
 		const targetPath = safeVaultPath(

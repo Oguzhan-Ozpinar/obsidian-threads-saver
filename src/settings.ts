@@ -41,7 +41,68 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 						input.type = input.type === "password" ? "text" : "password";
 						button.setIcon(input.type === "password" ? "eye" : "eye-off");
 					});
-			});
+				});
+		new Setting(containerEl)
+			.setName("Transcription provider")
+			.setDesc("Choose OpenAI or your own OpenAI-compatible Whisper server.")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption("openai", "OpenAI API")
+					.addOption("self-hosted", "Self-hosted Whisper")
+					.setValue(this.plugin.settings.transcriptionProvider)
+					.onChange(async (value) => {
+						this.plugin.settings.transcriptionProvider =
+							value === "self-hosted" ? "self-hosted" : "openai";
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+		if (this.plugin.settings.transcriptionProvider === "openai") {
+			new Setting(containerEl)
+				.setName("OpenAI API key")
+				.setDesc(
+					"Stored in Obsidian Secret Storage and used only for transcription.",
+				)
+				.addText((text) => {
+					text.inputEl.type = "password";
+					text
+						.setPlaceholder("sk-…")
+						.setValue(this.plugin.getOpenAiApiKey())
+						.onChange((value) => {
+							this.plugin.setOpenAiApiKey(value);
+						});
+				});
+		} else {
+			new Setting(containerEl)
+				.setName("Self-hosted transcription endpoint")
+				.setDesc(
+					"Full HTTPS URL, for example https://whisper.example.com/v1/audio/transcriptions.",
+				)
+				.addText((text) =>
+					text
+						.setPlaceholder(
+							"https://whisper.example.com/v1/audio/transcriptions",
+						)
+						.setValue(this.plugin.settings.selfHostedTranscriptionEndpoint)
+						.onChange(async (value) => {
+							this.plugin.settings.selfHostedTranscriptionEndpoint =
+								value.trim();
+							await this.plugin.saveSettings();
+						}),
+				);
+			new Setting(containerEl)
+				.setName("Self-hosted bearer token")
+				.setDesc("Stored in Obsidian Secret Storage, not in data.json.")
+				.addText((text) => {
+					text.inputEl.type = "password";
+					text
+						.setPlaceholder("long random token")
+						.setValue(this.plugin.getSelfHostedTranscriptionToken())
+						.onChange((value) => {
+							this.plugin.setSelfHostedTranscriptionToken(value);
+						});
+				});
+		}
 
 		new Setting(containerEl).setName("Threads destination").setHeading();
 		new Setting(containerEl)
@@ -177,6 +238,19 @@ export class ThreadsSaverSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.downloadVideos)
 					.onChange(async (value) => {
 						this.plugin.settings.downloadVideos = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+		new Setting(containerEl)
+			.setName("Transcribe videos")
+			.setDesc(
+				"Send video audio to OpenAI and add the spoken content under a Transcript heading.",
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.transcribeVideos)
+					.onChange(async (value) => {
+						this.plugin.settings.transcribeVideos = value;
 						await this.plugin.saveSettings();
 					}),
 			);
