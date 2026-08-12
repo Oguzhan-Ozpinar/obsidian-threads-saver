@@ -9,6 +9,7 @@ import {
 	isInstagramUrl,
 	isThreadsUrl,
 } from "../src/parser";
+import { parseSupportedSocialUrl } from "../src/security";
 
 assert.equal(isInstagramUrl("https://instagram.com/p/ig123"), true);
 assert.equal(
@@ -98,6 +99,36 @@ assert.deepEqual(
 		"https://www.threads.com/@alice/post/thread123?utm_source=test",
 	),
 	{ username: "alice", postId: "thread123" },
+);
+assert.deepEqual(
+	parseSupportedSocialUrl("https://youtu.be/dQw4w9WgXcQ?t=42"),
+	{
+		platform: "youtube",
+		canonicalUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+		id: "dQw4w9WgXcQ",
+		kind: "video",
+	},
+);
+assert.deepEqual(
+	parseSupportedSocialUrl(
+		"https://www.youtube.com/shorts/dQw4w9WgXcQ?si=tracking-value",
+	),
+	{
+		platform: "youtube",
+		canonicalUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+		id: "dQw4w9WgXcQ",
+		kind: "shorts",
+	},
+);
+assert.equal(
+	parseSupportedSocialUrl("https://www.youtube.com/watch?v=short"),
+	null,
+);
+assert.equal(
+	parseSupportedSocialUrl(
+		"https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
+	),
+	null,
 );
 
 console.log("Platform parser URL tests passed.");

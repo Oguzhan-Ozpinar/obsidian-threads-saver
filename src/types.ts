@@ -1,4 +1,4 @@
-export type SocialPlatform = "threads" | "instagram";
+export type SocialPlatform = "threads" | "instagram" | "youtube";
 export type SocialMediaType = "image" | "video";
 export type SaveMode = "folder" | "single-file";
 export type TranscriptionProvider = "openai" | "self-hosted";
@@ -23,6 +23,8 @@ export interface SocialPost {
   authorUsername: string;
   content: string;
   media: SocialMediaItem[];
+  embedUrl?: string;
+  transcript?: string;
   replyChain?: SocialReplyItem[];
   timestamp?: string;
 }
@@ -30,16 +32,21 @@ export interface SocialPost {
 export interface PluginSettings {
   threadsSaveMode: SaveMode;
   instagramSaveMode: SaveMode;
+  youtubeSaveMode: SaveMode;
   threadsFolder: string;
   instagramFolder: string;
+  youtubeFolder: string;
   threadsTargetFile: string;
   instagramTargetFile: string;
+  youtubeTargetFile: string;
   attachmentsFolder: string;
   downloadMediaLocally: boolean;
   downloadVideos: boolean;
   transcribeVideos: boolean;
+  transcribeYouTubeVideos: boolean;
   transcriptionProvider: TranscriptionProvider;
   selfHostedTranscriptionEndpoint: string;
+  youtubeTranscriptEndpoint: string;
   includeMedia: boolean;
   clipboardAutoDetect: boolean;
   unrollThreadChain: boolean;
@@ -85,14 +92,19 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   instagramSaveMode: "folder",
   threadsFolder: "Threads",
   instagramFolder: "Instagram",
+  youtubeSaveMode: "folder",
+  youtubeFolder: "YouTube",
+  youtubeTargetFile: "YouTube.md",
   threadsTargetFile: "Threads.md",
   instagramTargetFile: "Instagram.md",
   attachmentsFolder: "attachments/social-saver",
   downloadMediaLocally: true,
   downloadVideos: true,
   transcribeVideos: false,
+  transcribeYouTubeVideos: false,
   transcriptionProvider: "openai",
   selfHostedTranscriptionEndpoint: "",
+  youtubeTranscriptEndpoint: "",
   includeMedia: true,
   clipboardAutoDetect: false,
   unrollThreadChain: true,

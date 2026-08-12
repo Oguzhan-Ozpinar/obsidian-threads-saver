@@ -131,6 +131,32 @@ const instagramPost: SocialPost = {
 	media: [],
 	timestamp: "2026-07-31T00:00:00.000Z",
 };
+const youtubePost: SocialPost = {
+	platform: "youtube",
+	id: "dQw4w9WgXcQ",
+	url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+	authorName: "Tech author",
+	authorUsername: "Tech author",
+	content: "**A tech video**\n\nA description.",
+	media: [],
+	embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+	transcript: "First transcript line.\nSecond transcript line.",
+};
+const youtubeNote = await generateSocialNoteContent(
+	mockApp,
+	youtubePost,
+	{
+		...DEFAULT_SETTINGS,
+		includeMedia: false,
+	},
+);
+assert.equal(youtubeNote.title, "YouTube - Tech author - dQw4w9WgXcQ");
+assert.ok(
+	youtubeNote.content.includes("https://www.youtube.com/embed/dQw4w9WgXcQ"),
+);
+assert.ok(youtubeNote.content.includes("### Transcript"));
+assert.ok(youtubeNote.content.includes("First transcript line"));
+
 const archiveSettings = {
 	...safeSettings,
 	instagramSaveMode: "single-file" as const,

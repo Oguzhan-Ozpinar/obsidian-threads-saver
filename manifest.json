@@ -3,7 +3,7 @@
   "name": "Instagram and Threads Saver",
   "version": "2.0.0",
   "minAppVersion": "1.11.4",
-  "description": "Save Instagram and Threads posts, media, Reels, and searchable transcripts as Markdown notes.",
+  "description": "Save Instagram, Threads, and YouTube links with searchable transcripts as Markdown notes.",
   "author": "Oguzhan-Ozpinar",
   "authorUrl": "https://github.com/Oguzhan-Ozpinar",
   "isDesktopOnly": false

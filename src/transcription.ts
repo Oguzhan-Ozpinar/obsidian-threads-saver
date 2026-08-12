@@ -94,7 +94,7 @@ export async function transcribeVideo(
 	const endpoint =
 		config.provider === "openai"
 			? OPENAI_TRANSCRIPTION_ENDPOINT
-			: validateSelfHostedEndpoint(config.selfHostedEndpoint);
+			: validateConfiguredEndpoint(config.selfHostedEndpoint);
 	const request = multipartBody(
 		file,
 		config.provider === "openai"
@@ -123,7 +123,7 @@ export async function transcribeVideo(
 	return payload.text.trim();
 }
 
-function validateSelfHostedEndpoint(value?: string): string {
+export function validateConfiguredEndpoint(value?: string): string {
 	const raw = value?.trim() ?? "";
 	if (!raw || /[\r\n]/.test(raw)) {
 		throw new Error("Self-hosted transcription endpoint is not configured.");

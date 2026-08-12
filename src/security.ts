@@ -26,8 +26,16 @@ const INSTAGRAM_HOSTS = new Set([
 	"instagr.am",
 	"www.instagr.am",
 ]);
+const YOUTUBE_HOSTS = new Set([
+	"youtube.com",
+	"www.youtube.com",
+	"m.youtube.com",
+	"music.youtube.com",
+	"youtu.be",
+]);
 const MEDIA_HOST_SUFFIXES = ["cdninstagram.com", "fbcdn.net"];
 const ID_PATTERN = /^[A-Za-z0-9_.-]+$/;
+const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 const USERNAME_PATTERN = /^[A-Za-z0-9._]+$/;
 
 function safeUrl(value: string): URL | null {
@@ -113,6 +121,34 @@ export function parseSupportedSocialUrl(value: string): ParsedSocialUrl | null {
 		return {
 			platform: "instagram",
 			canonicalUrl: `https://www.instagram.com${path}`,
+			id,
+			kind,
+		};
+	}
+
+	if (YOUTUBE_HOSTS.has(hostname)) {
+		let id: string | undefined;
+		let kind = "video";
+
+		if (hostname === "youtu.be") {
+			if (segments.length === 1) id = segments[0];
+		} else if (segments.length === 2 && segments[0] === "shorts") {
+			kind = "shorts";
+			id = segments[1];
+		} else if (segments.length === 2 && segments[0] === "live") {
+			kind = "live";
+			id = segments[1];
+		} else if (segments.length === 2 && segments[0] === "embed") {
+			kind = "embed";
+			id = segments[1];
+		} else if (segments.length === 1 && segments[0] === "watch") {
+			id = url.searchParams.get("v") ?? undefined;
+		}
+
+		if (!id || !YOUTUBE_ID_PATTERN.test(id)) return null;
+		return {
+			platform: "youtube",
+			canonicalUrl: `https://www.youtube.com/watch?v=${id}`,
 			id,
 			kind,
 		};

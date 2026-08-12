@@ -135,6 +135,51 @@ export class InstagramThreadsSaverSettingTab extends PluginSettingTab {
 				);
 		}
 
+		new Setting(containerEl).setName("YouTube destination").setHeading();
+		new Setting(containerEl)
+			.setName("Save mode")
+			.setDesc("Create one note per video, or maintain one managed archive file.")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption("folder", "One note per video")
+					.addOption("single-file", "Single archive file")
+					.setValue(this.plugin.settings.youtubeSaveMode)
+					.onChange(async (value) => {
+						this.plugin.settings.youtubeSaveMode =
+							value === "single-file" ? "single-file" : "folder";
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+		if (this.plugin.settings.youtubeSaveMode === "folder") {
+			new Setting(containerEl)
+				.setName("YouTube folder")
+				.setDesc("Vault folder for YouTube notes.")
+				.addText((text) =>
+					text
+						.setPlaceholder("Social/YouTube")
+						.setValue(this.plugin.settings.youtubeFolder)
+						.onChange(async (value) => {
+							this.plugin.settings.youtubeFolder = value.trim() || "Social/YouTube";
+							await this.plugin.saveSettings();
+						}),
+				);
+		} else {
+			new Setting(containerEl)
+				.setName("YouTube archive file")
+				.setDesc("Markdown file used as the managed YouTube archive.")
+				.addText((text) =>
+					text
+						.setPlaceholder("Social/YouTube.md")
+						.setValue(this.plugin.settings.youtubeTargetFile)
+						.onChange(async (value) => {
+							this.plugin.settings.youtubeTargetFile =
+								value.trim() || "Social/YouTube.md";
+							await this.plugin.saveSettings();
+						}),
+				);
+		}
+
 		new Setting(containerEl).setName("Content and media").setHeading();
 		new Setting(containerEl)
 			.setName("Unroll Threads chains")
@@ -206,6 +251,78 @@ export class InstagramThreadsSaverSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl).setName("Transcription").setHeading();
+		new Setting(containerEl)
+			.setName("Transcribe YouTube videos")
+			.setDesc(
+				"Fetch YouTube captions first. If no captions exist, the configured server may temporarily download audio, transcribe it, and delete it.",
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.transcribeYouTubeVideos)
+					.onChange(async (value) => {
+						this.plugin.settings.transcribeYouTubeVideos = value;
+						if (value) {
+							const currentTemplate =
+								this.plugin.settings.noteBodyTemplate ||
+								DEFAULT_NOTE_BODY_TEMPLATE;
+							const updatedTemplate =
+								ensureTranscriptPlaceholder(currentTemplate);
+							this.plugin.settings.noteBodyTemplate = updatedTemplate;
+						}
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+		if (this.plugin.settings.transcribeYouTubeVideos) {
+			new Setting(containerEl)
+				.setName("YouTube transcript endpoint")
+				.setDesc(
+					"Optional full HTTPS URL ending in /v1/youtube/transcriptions. If empty, the Whisper endpoint is used automatically.",
+				)
+				.addText((text) =>
+					text
+						.setPlaceholder(
+							"https://whisper.example.com/v1/youtube/transcriptions",
+						)
+						.setValue(this.plugin.settings.youtubeTranscriptEndpoint)
+						.onChange(async (value) => {
+							this.plugin.settings.youtubeTranscriptEndpoint = value.trim();
+							await this.plugin.saveSettings();
+						}),
+				);
+			if (
+				!this.plugin.settings.transcribeVideos ||
+				this.plugin.settings.transcriptionProvider !== "self-hosted"
+			) {
+				new Setting(containerEl)
+					.setName("YouTube service bearer token")
+					.setDesc(
+						"Stored in Obsidian's Secret Storage and shared with the self-hosted YouTube/Whisper service.",
+					)
+					.addText((text) => {
+						text.inputEl.type = "password";
+						text
+							.setPlaceholder("Long random token")
+							.setValue(this.plugin.getSelfHostedTranscriptionToken())
+							.onChange((value) => {
+								this.plugin.setSelfHostedTranscriptionToken(value);
+							});
+					})
+					.addExtraButton((button) => {
+						button
+							.setIcon("eye")
+							.setTooltip("Show or hide bearer token")
+							.onClick(() => {
+								const input = button.extraSettingsEl.parentElement?.querySelector(
+									'input[type="password"], input[type="text"]',
+								) as HTMLInputElement | null;
+								if (!input) return;
+								input.type = input.type === "password" ? "text" : "password";
+								button.setIcon(input.type === "password" ? "eye" : "eye-off");
+							});
+					});
+			}
+		}
 		new Setting(containerEl)
 			.setName("Transcribe videos")
 			.setDesc(

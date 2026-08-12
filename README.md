@@ -1,6 +1,6 @@
-# Instagram and Threads Saver for Obsidian
+# Instagram, Threads, and YouTube Saver for Obsidian
 
-Save supported Instagram and Threads posts as searchable Markdown in your own Obsidian vault. The plugin detects the platform, keeps the original source, can download media locally, and can transcribe spoken video content through OpenAI or an OpenAI-compatible self-hosted Whisper server.
+Save supported Instagram, Threads, and YouTube links as searchable Markdown in your own Obsidian vault. The plugin detects the platform, keeps the original source, can download Meta media locally, embeds YouTube videos without storing them in the vault, and can transcribe spoken video content through OpenAI or an OpenAI-compatible self-hosted Whisper server.
 
 > This is an independent, unofficial community plugin. It is not affiliated with or endorsed by Meta, Instagram, Threads, OpenAI, or Obsidian.
 
@@ -8,6 +8,7 @@ Save supported Instagram and Threads posts as searchable Markdown in your own Ob
 
 - Instagram posts, carousels, Reels, legacy video links, and share links
 - Threads posts, share links, and same-author chain unrolling
+- YouTube videos, Shorts, live links, embeds, and short links
 - Separate per-post folders or managed archive files for each platform
 - Local JPG, PNG, WebP, GIF, and MP4 downloads
 - Optional video transcription into searchable Markdown
@@ -28,6 +29,11 @@ https://instagr.am/p/SHORTCODE
 https://www.threads.com/@username/post/POST_ID
 https://threads.net/t/POST_ID
 https://threads.com/share/POST_ID
+
+https://www.youtube.com/watch?v=VIDEO_ID
+https://youtu.be/VIDEO_ID
+https://www.youtube.com/shorts/VIDEO_ID
+https://www.youtube.com/live/VIDEO_ID
 ```
 
 Only HTTPS URLs on supported exact hosts are accepted. Tracking parameters and fragments are removed before fetching.
@@ -36,16 +42,16 @@ Only HTTPS URLs on supported exact hosts are accepted. Tracking parameters and f
 
 ### Clipboard
 
-1. Copy a supported Instagram or Threads link.
-2. Run **Save Instagram or Threads post from clipboard** in Obsidian.
+1. Copy a supported Instagram, Threads, or YouTube link.
+2. Run **Save Instagram, Threads, or YouTube link from clipboard** in Obsidian.
 3. The post is saved to the configured destination.
 
 Clipboard focus detection is disabled by default. When enabled, the plugin checks the clipboard only after Obsidian regains focus and offers an action for supported links.
 
 ### Active-note inbox and editor
 
-- Run **Process all Instagram and Threads links in active note** to turn successful URLs into links to saved notes or archive sections. Failed URLs remain unchanged for retrying.
-- Run **Insert Instagram or Threads post at cursor** for a compact quoted block.
+- Run **Process all Instagram, Threads, and YouTube links in active note** to turn successful URLs into links to saved notes or archive sections. Failed URLs remain unchanged for retrying.
+- Run **Insert Instagram, Threads, or YouTube link at cursor** for a compact quoted block.
 - Right-click a supported URL and choose **Convert social post link**.
 
 ### iOS and iPadOS
@@ -67,16 +73,28 @@ The legacy `obsidian://threads-saver` protocol remains supported. See the [iOS S
 
 The note receives a searchable `### Transcript` section. Transcription is optional and disabled by default. OpenAI may incur API usage charges; self-hosted transcription uses your own server resources. Self-hosted servers must expose an OpenAI-compatible `/v1/audio/transcriptions` endpoint. See the [Coolify deployment guide](infra/whisper-service/README.md).
 
+### YouTube transcription
+
+When **Transcribe YouTube videos** is enabled, the self-hosted service first
+retrieves manual or automatically generated captions using
+`youtube-transcript-api`. This does not download the video and normally does
+not invoke Whisper. If captions are unavailable, the service can use the
+optional Whisper fallback: it temporarily downloads audio, transcribes it,
+and deletes the temporary file. The YouTube player remains an embed in the
+note; no video is stored in the vault.
+
 ## Main settings
 
 | Setting | Behavior | Default |
 | --- | --- | --- |
 | Instagram destination | Per-post folder or managed archive file | `Instagram/` |
 | Threads destination | Per-post folder or managed archive file | `Threads/` |
+| YouTube destination | Per-video folder or managed archive file | `YouTube/` |
 | Include media | Add supported media to the note | On |
 | Download media locally | Copy media into the vault | On |
 | Download videos | Include MP4 and Reel downloads | On |
 | Transcribe videos | Add spoken video content to the note | Off |
+| Transcribe YouTube videos | Caption-first YouTube transcript with optional Whisper fallback | Off |
 | Transcription provider | OpenAI API or self-hosted Whisper | OpenAI |
 | Attachments folder | Parent folder for platform media | `attachments/social-saver/` |
 | Unroll Threads chains | Include sequential same-author replies | On |
@@ -89,8 +107,8 @@ The note body template has a **Reset to default** action. Provider credentials a
 ## Privacy and network access
 
 - Optional Meta session IDs, OpenAI API keys, and self-hosted bearer tokens are stored in Obsidian Secret Storage, not in `data.json` or vault notes.
-- Page requests go only to validated Instagram and Threads hosts. Media requests are limited to validated Meta CDN hosts.
-- When transcription is enabled, video bytes are sent to the selected OpenAI or self-hosted endpoint and the resulting text is stored in the note.
+- Page requests go only to validated Instagram, Threads, and YouTube hosts. Media requests are limited to validated Meta CDN hosts.
+- When Instagram/Threads transcription is enabled, video bytes are sent to the selected OpenAI or self-hosted endpoint and the resulting text is stored in the note. YouTube caption requests send only the video ID; the optional self-hosted ASR fallback temporarily fetches audio and removes it after transcription.
 - The plugin has no telemetry, analytics, developer server, or remote database and never automatically deletes vault files.
 - Opening a retained remote media link can contact Meta's CDN.
 

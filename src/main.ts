@@ -14,6 +14,7 @@ import {
 } from "./security";
 import { InstagramThreadsSaverSettingTab } from "./settings";
 import type { TranscriptionConfig } from "./transcription";
+import { fetchYouTubeTranscript } from "./youtube";
 import {
 	DEFAULT_SETTINGS,
 	type PluginSettings,
@@ -38,12 +39,17 @@ function errorMessage(error: unknown): string {
 }
 
 function inlinePostMarkdown(
-	platform: "threads" | "instagram",
+	platform: "threads" | "instagram" | "youtube",
 	authorUsername: string,
 	content: string,
 	url: string,
 ): string {
-	const label = platform === "threads" ? "Threads" : "Instagram";
+	const label =
+		platform === "threads"
+			? "Threads"
+			: platform === "instagram"
+				? "Instagram"
+				: "YouTube";
 	const quoted = content
 		.split(/\r?\n/)
 		.map((line) => `> ${escapeMarkdownText(line)}`)
@@ -61,7 +67,7 @@ export default class SocialSaverPlugin extends Plugin {
 
 		this.addRibbonIcon(
 			"archive",
-			"Save Instagram or Threads post from clipboard",
+			"Save Instagram, Threads, or YouTube link from clipboard",
 			() => {
 				void this.handleSaveFromClipboard();
 			},
@@ -69,17 +75,17 @@ export default class SocialSaverPlugin extends Plugin {
 
 		this.addCommand({
 			id: "social-save-from-clipboard",
-			name: "Save Instagram or Threads post from clipboard",
+			name: "Save Instagram, Threads, or YouTube link from clipboard",
 			callback: () => this.handleSaveFromClipboard(),
 		});
 		this.addCommand({
 			id: "social-insert-at-cursor",
-			name: "Insert Instagram or Threads post at cursor",
+			name: "Insert Instagram, Threads, or YouTube link at cursor",
 			editorCallback: (editor: Editor) => this.handleInsertAtCursor(editor),
 		});
 		this.addCommand({
 			id: "social-convert-links-in-active-note",
-			name: "Process all Instagram and Threads links in active note",
+			name: "Process all Instagram, Threads, and YouTube links in active note",
 			callback: () => this.handleConvertActiveNoteLinks(),
 		});
 
@@ -217,6 +223,18 @@ export default class SocialSaverPlugin extends Plugin {
 		};
 	}
 
+	getYouTubeTranscriptEndpoint(): string {
+		const explicit = this.settings.youtubeTranscriptEndpoint.trim();
+		if (explicit) return explicit;
+		const audioEndpoint = this.settings.selfHostedTranscriptionEndpoint
+			.trim()
+			.replace(/\/+$/, "");
+		if (audioEndpoint.endsWith("/v1/audio/transcriptions")) {
+			return `${audioEndpoint.slice(0, -"/v1/audio/transcriptions".length)}/v1/youtube/transcriptions`;
+		}
+		return "";
+	}
+
 	private async checkClipboardOnFocus(): Promise<void> {
 		try {
 			const text = await navigator.clipboard.readText();
@@ -235,7 +253,7 @@ export default class SocialSaverPlugin extends Plugin {
 			const url = extractAllSocialUrls(text)[0];
 			if (!url) {
 				new Notice(
-					"Clipboard does not contain a supported Instagram or Threads URL.",
+					"Clipboard does not contain a supported Instagram, Threads, or YouTube URL.",
 				);
 				return;
 			}
@@ -256,7 +274,7 @@ export default class SocialSaverPlugin extends Plugin {
 		const matches = extractSocialUrlMatches(initialContent);
 		const urls = [...new Set(matches.map((match) => match.canonicalUrl))];
 		if (urls.length === 0) {
-			new Notice("No supported Instagram or Threads URLs found.");
+			new Notice("No supported Instagram, Threads, or YouTube URLs found.");
 			return;
 		}
 
@@ -323,7 +341,7 @@ export default class SocialSaverPlugin extends Plugin {
 			const url = extractAllSocialUrls(text)[0];
 			if (!url) {
 				new Notice(
-					"Clipboard does not contain a supported Instagram or Threads URL.",
+					"Clipboard does not contain a supported Instagram, Threads, or YouTube URL.",
 				);
 				return;
 			}
@@ -397,7 +415,7 @@ export default class SocialSaverPlugin extends Plugin {
 		}
 		if (showNotices) {
 			new Notice(
-				`Fetching ${parsed.platform === "threads" ? "Threads" : "Instagram"} post…`,
+				`Fetching ${parsed.platform === "threads" ? "Threads" : parsed.platform === "instagram" ? "Instagram" : "YouTube"}…`,
 			);
 		}
 
@@ -412,6 +430,22 @@ export default class SocialSaverPlugin extends Plugin {
 						this.settings.transcribeVideos,
 				},
 			);
+			if (parsed.platform === "youtube" && this.settings.transcribeYouTubeVideos) {
+				const endpoint = this.getYouTubeTranscriptEndpoint();
+				if (!endpoint) {
+					throw new Error(
+						"YouTube transcription is enabled, but no YouTube transcript endpoint is configured.",
+					);
+				}
+				const transcript = await fetchYouTubeTranscript(
+					{
+						endpoint,
+						credential: this.getSelfHostedTranscriptionToken(),
+					},
+					post.id,
+				);
+				post.transcript = transcript.text;
+			}
 			const result = await saveSocialPostToVault(
 				this.app,
 				post,
@@ -424,7 +458,7 @@ export default class SocialSaverPlugin extends Plugin {
 			}
 			if (showNotices) {
 				new Notice(
-					`Saved ${post.platform === "threads" ? "Threads" : "Instagram"} post.`,
+					`Saved ${post.platform === "threads" ? "Threads" : post.platform === "instagram" ? "Instagram" : "YouTube"} note.`,
 				);
 			}
 			return result;
@@ -440,7 +474,12 @@ export default class SocialSaverPlugin extends Plugin {
 	private showClipboardNotice(url: string): void {
 		const parsed = parseSupportedSocialUrl(url);
 		if (!parsed) return;
-		const platform = parsed.platform === "threads" ? "Threads" : "Instagram";
+		const platform =
+			parsed.platform === "threads"
+				? "Threads"
+				: parsed.platform === "instagram"
+					? "Instagram"
+					: "YouTube";
 		const notice = new Notice("", 8000);
 		const container = notice.messageEl.createDiv({
 			cls: "threads-notice-container",

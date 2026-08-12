@@ -242,6 +242,19 @@ async function renderMedia(
 	settings: PluginSettings,
 	transcriptionConfig?: TranscriptionConfig,
 ): Promise<MediaRenderResult> {
+	if (post.platform === "youtube") {
+		const embedUrl = post.embedUrl || post.url;
+		const embed = [
+			`<iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(post.authorName)}" width="560" height="315" loading="lazy" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`,
+			`[Open on YouTube](${escapeMarkdownUrl(post.url)})`,
+		].join("\n\n");
+		return {
+			embeds: [embed],
+			transcript: post.transcript
+				? `### Transcript\n\n${quoteMarkdown(post.transcript)}`
+				: "",
+		};
+	}
 	const jobs = settings.includeMedia ? mediaJobs(post, settings) : [];
 	const transcriptJobs = settings.transcribeVideos
 		? transcriptionJobs(post, settings)
@@ -364,7 +377,12 @@ function renderVisualPostCard(
 ): string {
 	const replies = unroll ? post.replyChain ?? [] : [];
 	const total = replies.length + 1;
-	const platformLabel = post.platform === "threads" ? "Threads" : "Instagram";
+	const platformLabel =
+		post.platform === "threads"
+			? "Threads"
+			: post.platform === "instagram"
+				? "Instagram"
+				: "YouTube";
 	const cards: string[] = [
 		'<div class="threads-thread-container">',
 		'  <div class="threads-card">',
@@ -428,7 +446,11 @@ export async function generateSocialNoteContent(
 		: new Date().toISOString().split("T")[0];
 	const savedAt = new Date().toISOString();
 	const platformLabel =
-		post.platform === "threads" ? "Threads" : "Instagram";
+		post.platform === "threads"
+			? "Threads"
+			: post.platform === "instagram"
+				? "Instagram"
+				: "YouTube";
 	const tags = [
 		...new Set(
 			[
@@ -533,6 +555,13 @@ function destinationFor(post: SocialPost, settings: PluginSettings): {
 			targetFile: settings.threadsTargetFile,
 		};
 	}
+	if (post.platform === "youtube") {
+		return {
+			mode: settings.youtubeSaveMode,
+			folder: settings.youtubeFolder,
+			targetFile: settings.youtubeTargetFile,
+		};
+	}
 	return {
 		mode: settings.instagramSaveMode,
 		folder: settings.instagramFolder,
@@ -620,7 +649,11 @@ export async function saveSocialPostToVault(
 		let file: TFile;
 		if (!existingTarget) {
 			const platformLabel =
-				post.platform === "threads" ? "Threads" : "Instagram";
+				post.platform === "threads"
+					? "Threads"
+					: post.platform === "instagram"
+						? "Instagram"
+						: "YouTube";
 			file = await app.vault.create(
 				targetPath,
 				`# ${platformLabel} archive\n\n${managedBlock}\n`,

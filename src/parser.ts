@@ -255,6 +255,14 @@ function getMeta(doc: Document, property: string): string {
 	return element?.getAttribute("content")?.trim() ?? "";
 }
 
+function getItemProp(doc: Document, property: string): string {
+	const escaped = property.replace(/"/g, '\\"');
+	const element = doc.querySelector(`[itemprop="${escaped}"]`);
+	return element?.getAttribute("content")?.trim() ||
+		element?.textContent?.trim() ||
+		"";
+}
+
 function cleanDescription(value: string, platform: SocialPlatform): string {
 	let content = value.trim();
 	if (platform === "instagram") {
@@ -430,7 +438,10 @@ export async function parseSocialPost(
 ): Promise<SocialPost> {
 	const parsedUrl = parseSupportedSocialUrl(inputUrl);
 	if (!parsedUrl) {
-		throw new Error("Unsupported or unsafe Threads/Instagram URL.");
+		throw new Error("Unsupported or unsafe social URL.");
+	}
+	if (parsedUrl.platform === "youtube") {
+		return parseYouTubeVideo(parsedUrl.canonicalUrl, userProvidedUserAgent);
 	}
 
 	const headers: Record<string, string> = {
@@ -649,6 +660,67 @@ export async function parseSocialPost(
 		timestamp:
 			(postObject ? extractTimestamp(postObject) : undefined) ??
 			new Date().toISOString(),
+	};
+}
+
+export async function parseYouTubeVideo(
+	inputUrl: string,
+	userProvidedUserAgent?: string,
+): Promise<SocialPost> {
+	const parsedUrl = parseSupportedSocialUrl(inputUrl);
+	if (parsedUrl?.platform !== "youtube") {
+		throw new Error("Invalid YouTube URL.");
+	}
+
+	const userAgent =
+		userProvidedUserAgent &&
+		userProvidedUserAgent.length <= 300 &&
+		!/[\r\n]/.test(userProvidedUserAgent)
+			? userProvidedUserAgent.trim()
+			: DEFAULT_USER_AGENT;
+	const response = await requestUrl({
+		url: parsedUrl.canonicalUrl,
+		method: "GET",
+		headers: {
+			"User-Agent": userAgent,
+			Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+			"Accept-Language": "en-US,en;q=0.9",
+		},
+		throw: false,
+	});
+	if (response.status !== 200) {
+		throw new Error(`YouTube returned HTTP ${response.status}.`);
+	}
+	if (response.arrayBuffer.byteLength > MAX_HTML_BYTES) {
+		throw new Error("The YouTube page exceeded the safe response-size limit.");
+	}
+
+	const doc = new DOMParser().parseFromString(response.text, "text/html");
+	const title =
+		getMeta(doc, "og:title") ||
+		getMeta(doc, "twitter:title") ||
+		doc.title.replace(/\s+-\s+YouTube\s*$/i, "").trim() ||
+		`YouTube video ${parsedUrl.id}`;
+	const description =
+		getMeta(doc, "og:description") ||
+		getMeta(doc, "twitter:description") ||
+		"No description found.";
+	const author =
+		getMeta(doc, "author") ||
+		getItemProp(doc, "author") ||
+		"YouTube";
+	const publishedTime = getMeta(doc, "article:published_time");
+
+	return {
+		platform: "youtube",
+		id: parsedUrl.id,
+		url: parsedUrl.canonicalUrl,
+		authorName: author,
+		authorUsername: author,
+		content: `**${title}**\n\n${description}`,
+		media: [],
+		embedUrl: `https://www.youtube.com/embed/${parsedUrl.id}`,
+		timestamp: publishedTime || new Date().toISOString(),
 	};
 }
 
