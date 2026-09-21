@@ -1,7 +1,7 @@
 {
   "id": "instagram-threads-saver",
   "name": "Instagram and Threads Saver",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minAppVersion": "1.11.4",
   "description": "Save Instagram, Threads, and YouTube links with searchable transcripts as Markdown notes.",
   "author": "Oguzhan-Ozpinar",

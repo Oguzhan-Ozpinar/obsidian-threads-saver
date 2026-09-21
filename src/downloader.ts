@@ -14,9 +14,9 @@ import {
 	validateMediaUrl,
 	yamlString,
 } from "./security";
-import { transcribeVideo } from "./transcription";
 import type { TranscriptionConfig } from "./transcription";
 import type {
+	PendingTranscription,
 	PluginSettings,
 	SavedPostResult,
 	SocialMediaItem,
@@ -24,8 +24,8 @@ import type {
 } from "./types";
 
 const MAX_MEDIA_ITEMS = 10;
-const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
-const MAX_TOTAL_MEDIA_BYTES = 100 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
+const MAX_TOTAL_MEDIA_BYTES = 250 * 1024 * 1024;
 const DOWNLOAD_CONCURRENCY = 3;
 const MIME_EXTENSIONS: Record<string, string> = {
 	"image/jpeg": "jpg",
@@ -52,6 +52,7 @@ interface DownloadResult {
 interface MediaRenderResult {
 	embeds: string[];
 	transcript: string;
+	pendingTranscriptions?: PendingTranscription[];
 }
 
 function safeVaultPath(value: string, allowEmpty = false): string {
@@ -323,27 +324,58 @@ async function renderMedia(
 		}
 	}
 
-	const transcriptParts: string[] = [];
+	const pendingTranscriptions: PendingTranscription[] = [];
 	for (let index = 0; index < transcriptJobs.length; index += 1) {
 		const job = transcriptJobs[index];
 		const binary = transcriptBinaries.get(mediaJobKey(job));
 		if (!binary) continue;
-		const text = await transcribeVideo(transcriptionConfig!, {
+		pendingTranscriptions.push({
 			fileName: `${post.platform}-${post.id}-video-${index + 1}.mp4`,
-			data: binary,
+			binary,
+			videoIndex: index + 1,
 		});
-		transcriptParts.push(`#### Video ${index + 1}\n\n${quoteMarkdown(text)}`);
 	}
+
+	const transcript =
+		pendingTranscriptions.length > 0
+			? pendingTranscriptPlaceholder(post.platform, post.id)
+			: "";
+
 	return {
 		embeds,
-		transcript:
-			transcriptParts.length > 0
-				? `### Transcript\n\n${transcriptParts.join("\n\n")}`
-				: "",
+		transcript,
+		pendingTranscriptions,
 	};
 }
 
-function quoteMarkdown(value: string): string {
+export function pendingTranscriptPlaceholder(
+	platform: string,
+	id: string,
+): string {
+	return `### Transcript\n\n> ⏳ *Transcribing video audio with Whisper in background...*\n<!-- social-saver-transcript-pending:${platform}:${id} -->`;
+}
+
+export function replacePendingTranscript(
+	content: string,
+	platform: string,
+	id: string,
+	replacement: string,
+): string {
+	const marker = `<!-- social-saver-transcript-pending:${platform}:${id} -->`;
+	const markerIndex = content.indexOf(marker);
+	if (markerIndex !== -1) {
+		const beforeMarker = content.slice(0, markerIndex);
+		const transcriptHeaderIndex = beforeMarker.lastIndexOf("### Transcript");
+		if (transcriptHeaderIndex !== -1) {
+			const before = content.slice(0, transcriptHeaderIndex);
+			const after = content.slice(markerIndex + marker.length);
+			return `${before}${replacement}${after}`;
+		}
+	}
+	return content;
+}
+
+export function quoteMarkdown(value: string): string {
 	return value
 		.split(/\r?\n/)
 		.map((line) => `> ${escapeMarkdownText(line)}`)
@@ -434,7 +466,11 @@ export async function generateSocialNoteContent(
 	post: SocialPost,
 	settings: PluginSettings,
 	transcriptionConfig?: TranscriptionConfig,
-): Promise<{ title: string; content: string }> {
+): Promise<{
+	title: string;
+	content: string;
+	pendingTranscriptions?: PendingTranscription[];
+}> {
 	const renderedMedia = await renderMedia(
 		app,
 		post,
@@ -503,6 +539,7 @@ export async function generateSocialNoteContent(
 	return {
 		title: sanitizeFileName(rawTitle, `${post.platform}-${post.id}`),
 		content,
+		pendingTranscriptions: renderedMedia.pendingTranscriptions,
 	};
 }
 
@@ -667,7 +704,11 @@ export async function saveSocialPostToVault(
 		} else {
 			throw new Error(`The target path is not a Markdown file: ${targetPath}`);
 		}
-		return { file, subpath: `#${heading}` };
+		return {
+			file,
+			subpath: `#${heading}`,
+			pendingTranscriptions: generated.pendingTranscriptions,
+		};
 	}
 
 	await ensureFolderExists(app, destination.folder);
@@ -684,52 +725,54 @@ export async function saveSocialPostToVault(
 	);
 	const identityFile = app.vault.getAbstractFileByPath(identityPath);
 
+	let savedFile: TFile;
 	if (
 		preferred instanceof TFile &&
 		(await isManagedPostFile(app, preferred, post))
 	) {
 		await app.vault.process(preferred, () => managed);
-		return { file: preferred };
-	}
-	if (
+		savedFile = preferred;
+	} else if (
 		identityFile instanceof TFile &&
 		(await isManagedPostFile(app, identityFile, post))
 	) {
 		await app.vault.process(identityFile, () => managed);
-		return { file: identityFile };
-	}
-
-	const legacyManaged = await findLegacyManagedFile(
-		app,
-		destination.folder,
-		post,
-		new Set([preferredPath, identityPath]),
-	);
-	if (legacyManaged) {
-		await app.vault.process(legacyManaged, () => managed);
-		const targetPath = !preferred
-			? preferredPath
-			: !identityFile
-				? identityPath
-				: legacyManaged.path;
-		if (targetPath !== legacyManaged.path) {
-			await app.fileManager.renameFile(legacyManaged, targetPath);
+		savedFile = identityFile;
+	} else {
+		const legacyManaged = await findLegacyManagedFile(
+			app,
+			destination.folder,
+			post,
+			new Set([preferredPath, identityPath]),
+		);
+		if (legacyManaged) {
+			await app.vault.process(legacyManaged, () => managed);
+			const targetPath = !preferred
+				? preferredPath
+				: !identityFile
+					? identityPath
+					: legacyManaged.path;
+			if (targetPath !== legacyManaged.path) {
+				await app.fileManager.renameFile(legacyManaged, targetPath);
+			}
+			savedFile = legacyManaged;
+		} else if (!preferred) {
+			savedFile = await app.vault.create(preferredPath, managed);
+		} else if (!identityFile) {
+			savedFile = await app.vault.create(identityPath, managed);
+		} else {
+			const path = await nextAvailablePath(
+				app,
+				destination.folder,
+				identityTitle,
+			);
+			savedFile = await app.vault.create(path, managed);
 		}
-		return { file: legacyManaged };
 	}
-
-	if (!preferred) {
-		return { file: await app.vault.create(preferredPath, managed) };
-	}
-	if (!identityFile) {
-		return { file: await app.vault.create(identityPath, managed) };
-	}
-	const path = await nextAvailablePath(
-		app,
-		destination.folder,
-		identityTitle,
-	);
-	return { file: await app.vault.create(path, managed) };
+	return {
+		file: savedFile,
+		pendingTranscriptions: generated.pendingTranscriptions,
+	};
 }
 
 export const generateThreadsNoteContent = generateSocialNoteContent;

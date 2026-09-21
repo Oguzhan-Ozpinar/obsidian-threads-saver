@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.0.1] - 2026-09-21
+
+### Added
+
+- Non-blocking asynchronous video transcription with background vault updates.
+- Temporary status placeholder in notes while Whisper transcribes in the background.
+- Increased per-media download limit from 20 MB to 100 MB and total limit to 250 MB.
+- Increased video transcription size limit from 20 MB to 100 MB.
+
+### Changed
+
+- Cleaned up obsolete legacy commands from the command palette.
+- English status notices for background transcription events.
+
 ## [2.0.0] - 2026-08-10
 
 ### Added

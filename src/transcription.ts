@@ -5,7 +5,7 @@ const OPENAI_TRANSCRIPTION_ENDPOINT =
 	"https://api.openai.com/v1/audio/transcriptions";
 const OPENAI_TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
 const SELF_HOSTED_TRANSCRIPTION_MODEL = "Systran/faster-whisper-base";
-const MAX_TRANSCRIPTION_BYTES = 20 * 1024 * 1024;
+const MAX_TRANSCRIPTION_BYTES = 100 * 1024 * 1024;
 
 export interface TranscriptionInput {
 	fileName: string;
@@ -89,7 +89,7 @@ export async function transcribeVideo(
 		);
 	}
 	if (file.data.byteLength > MAX_TRANSCRIPTION_BYTES) {
-		throw new Error("Video exceeds the 20 MiB transcription limit.");
+		throw new Error("Video exceeds the 100 MiB transcription limit.");
 	}
 	const endpoint =
 		config.provider === "openai"

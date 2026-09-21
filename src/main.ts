@@ -1,5 +1,9 @@
-import { Editor, Notice, Plugin } from "obsidian";
-import { saveSocialPostToVault } from "./downloader";
+import { Editor, Notice, Plugin, TFile } from "obsidian";
+import {
+	quoteMarkdown,
+	replacePendingTranscript,
+	saveSocialPostToVault,
+} from "./downloader";
 import {
 	migrateStoredSettings,
 	type LegacyStoredSettings,
@@ -13,12 +17,17 @@ import {
 	parseSupportedSocialUrl,
 } from "./security";
 import { InstagramThreadsSaverSettingTab } from "./settings";
-import type { TranscriptionConfig } from "./transcription";
+import {
+	transcribeVideo,
+	type TranscriptionConfig,
+} from "./transcription";
 import { fetchYouTubeTranscript } from "./youtube";
 import {
 	DEFAULT_SETTINGS,
+	type PendingTranscription,
 	type PluginSettings,
 	type SavedPostResult,
+	type SocialPost,
 } from "./types";
 
 interface ProcessAndSaveOptions {
@@ -86,23 +95,6 @@ export default class SocialSaverPlugin extends Plugin {
 		this.addCommand({
 			id: "social-convert-links-in-active-note",
 			name: "Process all Instagram, Threads, and YouTube links in active note",
-			callback: () => this.handleConvertActiveNoteLinks(),
-		});
-
-		// Keep the original command IDs so existing hotkeys continue to work.
-		this.addCommand({
-			id: "threads-save-from-clipboard",
-			name: "Save social post from clipboard (legacy)",
-			callback: () => this.handleSaveFromClipboard(),
-		});
-		this.addCommand({
-			id: "threads-insert-at-cursor",
-			name: "Insert social post at cursor (legacy)",
-			editorCallback: (editor: Editor) => this.handleInsertAtCursor(editor),
-		});
-		this.addCommand({
-			id: "threads-convert-links-in-active-note",
-			name: "Process social links in active note (legacy)",
 			callback: () => this.handleConvertActiveNoteLinks(),
 		});
 
@@ -456,9 +448,34 @@ export default class SocialSaverPlugin extends Plugin {
 			if (openFile) {
 				await this.app.workspace.getLeaf(false).openFile(result.file);
 			}
+			const platformLabel =
+				post.platform === "threads"
+					? "Threads"
+					: post.platform === "instagram"
+						? "Instagram"
+						: "YouTube";
 			if (showNotices) {
-				new Notice(
-					`Saved ${post.platform === "threads" ? "Threads" : post.platform === "instagram" ? "Instagram" : "YouTube"} note.`,
+				if (
+					result.pendingTranscriptions &&
+					result.pendingTranscriptions.length > 0
+				) {
+					new Notice(
+						`Saved ${platformLabel} note. Transcribing video in background...`,
+						5000,
+					);
+				} else {
+					new Notice(`Saved ${platformLabel} note.`);
+				}
+			}
+			if (
+				result.pendingTranscriptions &&
+				result.pendingTranscriptions.length > 0
+			) {
+				void this.transcribePendingInBackground(
+					post,
+					result.file,
+					result.pendingTranscriptions,
+					this.getTranscriptionConfig(),
 				);
 			}
 			return result;
@@ -468,6 +485,77 @@ export default class SocialSaverPlugin extends Plugin {
 				new Notice(`Could not save post: ${errorMessage(error)}`, 8000);
 			}
 			return null;
+		}
+	}
+
+	private async transcribePendingInBackground(
+		post: SocialPost,
+		file: TFile,
+		tasks: PendingTranscription[],
+		transcriptionConfig: TranscriptionConfig,
+	): Promise<void> {
+		const platformLabel =
+			post.platform === "threads"
+				? "Threads"
+				: post.platform === "instagram"
+					? "Instagram"
+					: "YouTube";
+		try {
+			const transcriptParts: string[] = [];
+			for (const task of tasks) {
+				const text = await transcribeVideo(transcriptionConfig, {
+					fileName: task.fileName,
+					data: task.binary,
+				});
+				if (text.trim()) {
+					transcriptParts.push(
+						tasks.length > 1
+							? `#### Video ${task.videoIndex}\n\n${quoteMarkdown(text)}`
+							: quoteMarkdown(text),
+					);
+				}
+			}
+
+			const finalTranscript =
+				transcriptParts.length > 0
+					? `### Transcript\n\n${transcriptParts.join("\n\n")}`
+					: `### Transcript\n\n> *No speech detected in video.*`;
+
+			await this.app.vault.process(file, (content) =>
+				replacePendingTranscript(
+					content,
+					post.platform,
+					post.id,
+					finalTranscript,
+				),
+			);
+
+			new Notice(
+				`Transcription complete! Added to ${platformLabel} note (${post.id}).`,
+				6000,
+			);
+		} catch (error) {
+			console.error("Transcription error in background:", error);
+			const errMessage = errorMessage(error);
+			const failedTranscript = `### Transcript\n\n> ⚠️ *Transcription failed: ${escapeMarkdownText(errMessage)}*`;
+
+			await this.app.vault
+				.process(file, (content) =>
+					replacePendingTranscript(
+						content,
+						post.platform,
+						post.id,
+						failedTranscript,
+					),
+				)
+				.catch((err) => {
+					console.error("Failed to update note with transcription error:", err);
+				});
+
+			new Notice(
+				`Transcription failed for ${platformLabel} note (${post.id}): ${errMessage}`,
+				8000,
+			);
 		}
 	}
 

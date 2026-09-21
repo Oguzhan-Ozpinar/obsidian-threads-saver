@@ -3,6 +3,8 @@ import type { App } from "obsidian";
 import { TFile, TFolder } from "obsidian";
 import {
 	generateSocialNoteContent,
+	pendingTranscriptPlaceholder,
+	replacePendingTranscript,
 	saveSocialPostToVault,
 } from "../src/downloader";
 import { DEFAULT_SETTINGS, type SocialPost } from "../src/types";
@@ -190,5 +192,28 @@ assert.equal(
 );
 assert.ok(archiveContent.includes("Updated Reel caption"));
 assert.ok(!archiveContent.includes("First Reel caption"));
+
+const sampleWithPending = `---
+title: test
+---
+
+Post content
+
+${pendingTranscriptPlaceholder("instagram", "reel123")}
+
+### Media
+![[reel.mp4]]
+`;
+
+const replacedContent = replacePendingTranscript(
+	sampleWithPending,
+	"instagram",
+	"reel123",
+	"### Transcript\n\n> This is the final transcribed text.",
+);
+assert.ok(replacedContent.includes("> This is the final transcribed text."));
+assert.ok(!replacedContent.includes("Transcribing video audio with Whisper"));
+assert.ok(!replacedContent.includes("social-saver-transcript-pending"));
+assert.ok(replacedContent.includes("### Media"));
 
 console.log("Content and data-integrity tests passed.");

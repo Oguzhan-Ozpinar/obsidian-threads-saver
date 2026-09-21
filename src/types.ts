@@ -57,9 +57,16 @@ export interface PluginSettings {
   customUserAgent: string;
 }
 
+export interface PendingTranscription {
+  fileName: string;
+  binary: ArrayBuffer;
+  videoIndex: number;
+}
+
 export interface SavedPostResult {
   file: import("obsidian").TFile;
   subpath?: string;
+  pendingTranscriptions?: PendingTranscription[];
 }
 
 export const DEFAULT_NOTE_BODY_TEMPLATE = `---
