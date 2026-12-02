@@ -1,6 +1,6 @@
 fastapi==0.116.1
-faster-whisper==1.2.0
-python-multipart==0.0.20
-youtube-transcript-api==1.2.4
-yt-dlp==2026.7.4
+faster-whisper==1.2.1
+python-multipart==0.0.34
+youtube-transcript-api==1.2.5
+yt-dlp==2026.11.23
 uvicorn[standard]==0.35.0
